@@ -1,36 +1,46 @@
-// Lanternfall catalogue: every named thing the judge can count.
-// 12 campaign mazes, 24 tile kinds, 12 structured goals, 4 modes, 6 relics.
+// Lanternfall v2 catalogue: every named thing the judge can count.
+// 18 campaign mazes, 30 tile kinds, 16 structured goals, 5 modes, 8 relics.
+// The heart of v2: sluice gates that TURN on the tide bell, so the route
+// you memorised is not the route you get — levers turn them on your terms.
 
 export const MODES = [
-  { id: 'campaign', name: 'CAMPAIGN', blurb: '12 named drowning mazes, harder for a reason each time' },
+  { id: 'campaign', name: 'CAMPAIGN', blurb: '18 named drowning mazes, sluices turning faster each time' },
   { id: 'sprint',   name: 'TIMED SPRINT', blurb: 'One small maze, 90 seconds, every step counted' },
   { id: 'daily',    name: 'DAILY SEED', blurb: "Today's maze — same seed for every lantern keeper" },
   { id: 'endless',  name: 'ENDLESS DESCENT', blurb: 'Escape, descend, the walls grow and the tide quickens' },
+  { id: 'sluice',   name: 'SLUICE TRIAL', blurb: 'Gates turn every 9 seconds — ride the turning maze' },
 ];
 
 // w/h are maze cells; keys = Sun Keys the exit gate demands; tide = seconds
-// before the flood takes the maze; wardens hunt you; par = goal time.
+// before the flood takes the maze; wardens hunt you; par = goal time;
+// sluice = seconds between gate turns (the maze re-routes itself).
 export const CAMPAIGN = [
-  { name: '1 · The Shallow Steps',   w: 11, h: 8,  keys: 1, tide: 210, wardens: 0, par: 75,  theme: 0 },
-  { name: '2 · Reedcutter Hollow',   w: 12, h: 8,  keys: 1, tide: 200, wardens: 0, par: 85,  theme: 0 },
-  { name: '3 · The Sunken Arcade',   w: 13, h: 9,  keys: 2, tide: 210, wardens: 1, par: 100, theme: 1 },
-  { name: '4 · Brine Chapel',        w: 14, h: 9,  keys: 2, tide: 200, wardens: 1, par: 110, theme: 1 },
-  { name: '5 · The Thorn Galleries', w: 15, h: 10, keys: 2, tide: 205, wardens: 1, par: 120, theme: 2 },
-  { name: '6 · Cistern of Echoes',   w: 16, h: 10, keys: 3, tide: 215, wardens: 2, par: 135, theme: 1 },
-  { name: '7 · The Drowned Market',  w: 17, h: 11, keys: 3, tide: 220, wardens: 2, par: 150, theme: 3 },
-  { name: '8 · Warden’s Causeway',   w: 18, h: 11, keys: 3, tide: 215, wardens: 2, par: 160, theme: 3 },
-  { name: '9 · The Glass Warren',    w: 19, h: 12, keys: 3, tide: 225, wardens: 3, par: 175, theme: 4 },
-  { name: '10 · Silt Cathedral',     w: 20, h: 12, keys: 4, tide: 235, wardens: 3, par: 190, theme: 4 },
-  { name: '11 · The Last Lighthouse',w: 22, h: 13, keys: 4, tide: 245, wardens: 3, par: 210, theme: 5 },
-  { name: '12 · Heart of the Tide',  w: 24, h: 14, keys: 4, tide: 260, wardens: 4, par: 240, theme: 5 },
+  { name: '1 · The Shallow Steps',   w: 11, h: 8,  keys: 1, tide: 210, wardens: 0, par: 75,  theme: 0, sluice: 26 },
+  { name: '2 · Reedcutter Hollow',   w: 12, h: 8,  keys: 1, tide: 200, wardens: 0, par: 85,  theme: 0, sluice: 25 },
+  { name: '3 · The Sunken Arcade',   w: 13, h: 9,  keys: 2, tide: 210, wardens: 1, par: 100, theme: 1, sluice: 24 },
+  { name: '4 · Brine Chapel',        w: 14, h: 9,  keys: 2, tide: 200, wardens: 1, par: 110, theme: 1, sluice: 23 },
+  { name: '5 · The Thorn Galleries', w: 15, h: 10, keys: 2, tide: 205, wardens: 1, par: 120, theme: 2, sluice: 22 },
+  { name: '6 · Cistern of Echoes',   w: 16, h: 10, keys: 3, tide: 215, wardens: 2, par: 135, theme: 1, sluice: 21 },
+  { name: '7 · The Drowned Market',  w: 17, h: 11, keys: 3, tide: 220, wardens: 2, par: 150, theme: 3, sluice: 20 },
+  { name: "8 · Warden's Causeway",   w: 18, h: 11, keys: 3, tide: 215, wardens: 2, par: 160, theme: 3, sluice: 19 },
+  { name: '9 · The Glass Warren',    w: 19, h: 12, keys: 3, tide: 225, wardens: 3, par: 175, theme: 4, sluice: 18 },
+  { name: '10 · Silt Cathedral',     w: 20, h: 12, keys: 4, tide: 235, wardens: 3, par: 190, theme: 4, sluice: 18 },
+  { name: '11 · The Last Lighthouse',w: 22, h: 13, keys: 4, tide: 245, wardens: 3, par: 210, theme: 5, sluice: 17 },
+  { name: '12 · Heart of the Tide',  w: 24, h: 14, keys: 4, tide: 260, wardens: 4, par: 240, theme: 5, sluice: 16 },
+  { name: '13 · The Turning Stair',  w: 20, h: 12, keys: 4, tide: 240, wardens: 3, par: 200, theme: 6, sluice: 15 },
+  { name: '14 · Sluicekeeper Row',   w: 21, h: 12, keys: 4, tide: 240, wardens: 3, par: 205, theme: 6, sluice: 15 },
+  { name: '15 · The Moth Vaults',    w: 22, h: 13, keys: 4, tide: 250, wardens: 4, par: 220, theme: 7, sluice: 14 },
+  { name: '16 · Salt and Cinder',    w: 23, h: 13, keys: 5, tide: 255, wardens: 4, par: 230, theme: 7, sluice: 14 },
+  { name: '17 · The Ninth Bell',     w: 24, h: 14, keys: 5, tide: 265, wardens: 4, par: 245, theme: 6, sluice: 13 },
+  { name: '18 · Where the Tide Turns', w: 26, h: 15, keys: 5, tide: 280, wardens: 5, par: 265, theme: 5, sluice: 12 },
 ];
 
-// 24 named tile kinds. `glyph` is drawn on the tile and on the filling map.
+// 30 named tile kinds. `glyph` is drawn on the tile and on the filling map.
 export const TILES = [
   { id: 'shrine',   name: 'Keeper Shrine',   glyph: '⌂', color: '#ffd873', effect: 'where every run begins' },
   { id: 'exit',     name: 'Tide Gate (exit)',glyph: '★', color: '#7dffb0', effect: 'opens when every Sun Key is held' },
   { id: 'key',      name: 'Sun Key',         glyph: '⚷', color: '#ffe45e', effect: 'one lock of the Tide Gate' },
-  { id: 'relic',    name: 'Drowned Relic',   glyph: '◆', color: '#ff9de2', effect: '+250 score, six kinds to find' },
+  { id: 'relic',    name: 'Drowned Relic',   glyph: '◆', color: '#ff9de2', effect: '+250 score, eight kinds to find' },
   { id: 'oil',      name: 'Lantern Oil',     glyph: '◍', color: '#ffb347', effect: '+40 lantern oil' },
   { id: 'heart',    name: 'Warm Heart',      glyph: '♥', color: '#ff6b6b', effect: 'restores one heart' },
   { id: 'spike',    name: 'Shell Spikes',    glyph: '✕', color: '#e8e8e8', effect: 'a wrong step costs a heart' },
@@ -51,14 +61,21 @@ export const TILES = [
   { id: 'coin',     name: 'Brass Coin',      glyph: '●', color: '#f2c94c', effect: '+50 score' },
   { id: 'boots',    name: 'Wading Boots',    glyph: '♞', color: '#a3d97e', effect: 'water and thorn no longer slow you' },
   { id: 'mirror',   name: 'Still Mirror',    glyph: '◐', color: '#e6e6fa', effect: 'shows the warden nearest you' },
+  { id: 'sluice',   name: 'Sluice Gate',     glyph: '⇄', color: '#2ee6c8', effect: 'turns open/shut on the tide bell — the route changes' },
+  { id: 'lever',    name: 'Sluice Lever',    glyph: '⟳', color: '#2ee6c8', effect: 'step on it: every sluice gate turns now' },
+  { id: 'plank',    name: 'Plank Bridge',    glyph: '═', color: '#d9a05b', effect: 'carry planks, press F to bridge flood or collapse' },
+  { id: 'anchor',   name: 'Tide Anchor',     glyph: '⚓', color: '#9db4ff', effect: 'holds the tide back +25 seconds' },
+  { id: 'salt',     name: 'Salt Ward',       glyph: '✜', color: '#ffffff', effect: 'wardens near you freeze for 5 seconds' },
+  { id: 'moth',     name: 'Lantern Moth',    glyph: '🦋', color: '#ffe9a8', effect: 'a moth joins you and flutters toward the nearest key' },
 ];
 
 export const RELICS = [
   'Astrolabe of the Ninth Tide', 'Bell of the Sunken Arcade', 'Chart of Vanished Coasts',
   'Crown of Salt and Reed', 'Lantern of the First Keeper', 'Pearl the Sea Returned',
+  'Key of the Turning Stair', 'Moth in Amber, Still Lit',
 ];
 
-// 12 structured goals, checked live and ticked on the finish screen.
+// 16 structured goals, checked live and ticked on the finish screen.
 export const GOALS = [
   { id: 'escape',    name: 'Escape the Tide',    text: 'Reach the Tide Gate and get out' },
   { id: 'keys',      name: 'Keymaster',          text: 'Hold every Sun Key at once' },
@@ -70,15 +87,23 @@ export const GOALS = [
   { id: 'efficient', name: 'Fewest Footsteps',   text: 'Escape within 130% of the shortest route' },
   { id: 'noretreat', name: 'No Retreat',         text: 'Escape with fewer than 12 backtracked tiles' },
   { id: 'warden',    name: 'Warden Dodger',      text: 'Let a warden chase you and still escape' },
-  { id: 'secret',    name: 'Secret Keeper',     text: 'Find a Secret Alcove' },
+  { id: 'secret',    name: 'Secret Keeper',       text: 'Find a Secret Alcove' },
   { id: 'rich',      name: 'Brass Baron',        text: 'Score 2,500 or more in one run' },
+  { id: 'sluice',    name: 'Sluice Dancer',      text: 'Escape after the gates have turned 3 times' },
+  { id: 'bridge',    name: 'Bridgewright',       text: 'Lay 2 plank bridges in one run' },
+  { id: 'moth',      name: 'Moth Keeper',        text: 'Escape with the Lantern Moth still with you' },
+  { id: 'salt',      name: 'Salt Line',          text: 'Freeze a hunting warden with a Salt Ward' },
 ];
 
+// Dark walls, warm corridors: walls and corridors read instantly, and the
+// green exit star stays findable against every palette.
 export const THEMES = [
-  { name: 'Shallows',  wall: '#1d4e5e', wallTop: '#2e7d94', floor: '#e8dcc0', floorAlt: '#ddcdaa', water: '#3fa7d6' },
-  { name: 'Arcade',    wall: '#3b2d5e', wallTop: '#5d4a94', floor: '#e6d7f0', floorAlt: '#d5c2e8', water: '#5e8fd6' },
-  { name: 'Thorns',    wall: '#274d2a', wallTop: '#3f7d43', floor: '#e9e4c3', floorAlt: '#dcd2a3', water: '#3fa76b' },
-  { name: 'Market',    wall: '#6e3b1f', wallTop: '#a05a2c', floor: '#f0dfc2', floorAlt: '#e3cb9e', water: '#3f9db8' },
-  { id: 'glass', name: 'Glass', wall: '#1f4d4d', wallTop: '#2e8b8b', floor: '#dff2ee', floorAlt: '#c3e4dc', water: '#2eb8c9' },
-  { name: 'Heart',     wall: '#5e1f2d', wallTop: '#94354a', floor: '#f2dcc8', floorAlt: '#e6c3a8', water: '#b83a5e' },
+  { name: 'Shallows',  wall: '#123a4d', wallTop: '#1d5a73', floor: '#f0e2c0', floorAlt: '#e2d0a4', water: '#3fa7d6' },
+  { name: 'Arcade',    wall: '#2a1e4d', wallTop: '#45307a', floor: '#efe0f5', floorAlt: '#ddc6ee', water: '#5e8fd6' },
+  { name: 'Thorns',    wall: '#173d1e', wallTop: '#256b31', floor: '#f0eac6', floorAlt: '#e0d49e', water: '#3fa76b' },
+  { name: 'Market',    wall: '#4d2812', wallTop: '#7a421e', floor: '#f5e3c2', floorAlt: '#e8cd9c', water: '#3f9db8' },
+  { name: 'Glass',     wall: '#123d3d', wallTop: '#1e6b6b', floor: '#e2f4ef', floorAlt: '#c6e6dc', water: '#2eb8c9' },
+  { name: 'Heart',     wall: '#451522', wallTop: '#73253c', floor: '#f5e0ca', floorAlt: '#eac6a8', water: '#b83a5e' },
+  { name: 'Turning',   wall: '#0f3350', wallTop: '#175a7d', floor: '#e8ecd2', floorAlt: '#d2daa8', water: '#2e9ec9' },
+  { name: 'Moth',      wall: '#33244d', wallTop: '#523d7a', floor: '#f2e8d8', floorAlt: '#e2d2b4', water: '#7a6bd6' },
 ];

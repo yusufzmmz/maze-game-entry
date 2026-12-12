@@ -1,9 +1,9 @@
 // Lanternfall boot: screens, the frame loop, and wiring input to engine.
 // Escape the drowning labyrinth before the tide takes it.
 
-import { createRun, updateRun, useFlare, useCompass, dropChalk, clickTo, formatTime } from './engine.js';
+import { createRun, updateRun, useFlare, useCompass, dropChalk, placePlankBridge, clickTo, formatTime } from './engine.js';
 import { drawMaze, screenToTile } from './render-map.js';
-import { drawTopBar, drawSidePanel, drawBottomBar, drawMenu, drawFinish, drawPause } from './render-hud.js';
+import { drawTopBar, drawSidePanel, drawMenu, drawFinish, drawPause } from './render-hud.js';
 import { createInput } from './input.js';
 import { ensureAudio, toggleMute } from './audio.js';
 import { stageShot } from './shots.js';
@@ -41,7 +41,7 @@ function handleAction(action) {
   if (action === 'retry') { startRun(state.mode, state.levelIndex); return; }
   if (action === 'next') {
     if (state.mode === 'endless') { endlessDepth++; startRun('endless', 0); }
-    else { ui.levelIndex = Math.min(11, state.levelIndex + 1); startRun('campaign', ui.levelIndex); }
+    else { ui.levelIndex = Math.min(17, state.levelIndex + 1); startRun('campaign', ui.levelIndex); }
     return;
   }
   if (action === 'menu') { screen = 'menu'; state = null; return; }
@@ -76,6 +76,7 @@ const input = createInput(canvas,
     if (k === ' ') useFlare(state);
     else if (k === 'q') useCompass(state);
     else if (k === 'c') dropChalk(state);
+    else if (k === 'f') placePlankBridge(state);
     else if (k === 'r') startRun(state.mode, state.levelIndex);
   });
 
@@ -101,13 +102,12 @@ function frame(now) {
     drawTopBar(ctx, state);
     drawMaze(ctx, state, now);
     drawSidePanel(ctx, state, now);
-    drawBottomBar(ctx, state);
     if (state.finished) {
       drawFinish(ctx, state, ui);
       if (recordedFinish !== state && !shotName) {
         recordedFinish = state;
         if (state.finished.escaped && state.mode === 'campaign') {
-          ui.unlocked = Math.max(ui.unlocked, Math.min(11, state.levelIndex + 1));
+          ui.unlocked = Math.max(ui.unlocked, Math.min(17, state.levelIndex + 1));
           const label = formatTime(state.time);
           if (!ui.best[state.levelIndex]) ui.best[state.levelIndex] = label;
           saveProgress();

@@ -55,6 +55,7 @@ export const sfx = {
   crack() { tone(140, 0.2, 'square', 0.16, 60); },
   crumble() { tone(110, 0.3, 'triangle', 0.12, 55); },
   wardenNear() { tone(98, 0.4, 'sawtooth', 0.08, 130); },
+  sluice() { tone(160, 0.35, 'square', 0.10, 90); tone(520, 0.25, 'triangle', 0.10, 780, 0.08); tone(1046, 0.4, 'sine', 0.08, null, 0.16); },
   gateLocked() { tone(196, 0.2, 'square', 0.1); tone(185, 0.3, 'square', 0.1, null, 0.14); },
   win() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.35, 'triangle', 0.16, null, i * 0.13)); },
   lose() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.4, 'sine', 0.14, null, i * 0.18)); },

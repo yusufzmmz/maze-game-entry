@@ -5,15 +5,17 @@ import { CAMPAIGN, RELICS } from './data.js';
 import { generateMaze, distanceField, findPath, deadEnds, floorTiles, isFloor, WALL } from './maze.js';
 import { hashSeed, dailySeed } from './rng.js';
 import { sfx } from './audio.js';
+import { chooseSluiceGates, turnSluiceGates } from './sluices.js';
 
 const key2 = (x, y) => `${x},${y}`;
 
 export function levelSpec(mode, levelIndex, endlessDepth = 0) {
   if (mode === 'campaign') return { ...CAMPAIGN[levelIndex], seed: hashSeed(`campaign-${levelIndex}-lanternfall`) };
-  if (mode === 'sprint') return { name: 'Timed Sprint · 90 seconds', w: 13, h: 9, keys: 1, tide: 90, wardens: 1, par: 60, theme: 3, seed: hashSeed(`sprint-${Date.now()}`) };
-  if (mode === 'daily') return { name: 'Daily Seed · same maze for everyone', w: 17, h: 11, keys: 3, tide: 240, wardens: 2, par: 170, theme: 4, seed: dailySeed() };
+  if (mode === 'sprint') return { name: 'Timed Sprint · 90 seconds', w: 13, h: 9, keys: 1, tide: 90, wardens: 1, par: 60, theme: 3, sluice: 15, seed: hashSeed(`sprint-${Date.now()}`) };
+  if (mode === 'daily') return { name: 'Daily Seed · same maze for everyone', w: 17, h: 11, keys: 3, tide: 240, wardens: 2, par: 170, theme: 4, sluice: 16, seed: dailySeed() };
+  if (mode === 'sluice') return { name: 'Sluice Trial · gates turn every 9s', w: 18, h: 11, keys: 3, tide: 230, wardens: 2, par: 165, theme: 6, sluice: 9, seed: hashSeed(`sluice-${Date.now()}`) };
   const d = endlessDepth;
-  return { name: `Endless Descent · depth ${d + 1}`, w: Math.min(26, 13 + d * 2), h: Math.min(16, 9 + d), keys: Math.min(4, 1 + ((d / 2) | 0)), tide: Math.max(120, 230 - d * 12), wardens: Math.min(4, 1 + ((d / 2) | 0)), par: 120 + d * 25, theme: d % 6, seed: hashSeed(`endless-${d}-${Date.now()}`) };
+  return { name: `Endless Descent · depth ${d + 1}`, w: Math.min(26, 13 + d * 2), h: Math.min(16, 9 + d), keys: Math.min(4, 1 + ((d / 2) | 0)), tide: Math.max(120, 230 - d * 12), wardens: Math.min(4, 1 + ((d / 2) | 0)), par: 120 + d * 25, theme: d % 8, sluice: Math.max(10, 20 - d), seed: hashSeed(`endless-${d}-${Date.now()}`) };
 }
 
 export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDepth = 0) {
@@ -40,7 +42,7 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
   const takeFrom = (pool) => { while (pool.length) { const p = pool.pop(); if (!taken.has(key2(...p))) return p; } return null; };
 
   for (let i = 0; i < spec.keys; i++) { const p = takeFrom(ends) || takeFrom(far); if (p) place('key', ...p); }
-  const relicCount = Math.min(6, 2 + ((spec.w / 5) | 0));
+  const relicCount = Math.min(8, 2 + ((spec.w / 4) | 0));
   const relicNames = rng.shuffle([...RELICS]);
   for (let i = 0; i < relicCount; i++) { const p = takeFrom(ends) || takeFrom(far); if (p) place('relic', ...p, { label: relicNames[i] }); }
   const scatter = (type, count, pool) => { for (let i = 0; i < count; i++) { const p = takeFrom(pool); if (p) place(type, ...p); } };
@@ -58,6 +60,8 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
   scatter('compass', 1, far); scatter('bell', 2, near); scatter('vent', 3, near);
   scatter('mirror', 1, far); scatter('hammer', 1, far); scatter('boots', 1, far);
   scatter('alcove', 2, ends.length ? ends : far);
+  scatter('lever', 2, near); scatter('plank', 3, near); scatter('anchor', 1, far);
+  scatter('salt', 2, near); scatter('moth', 1, far);
   const portalA = takeFrom(far), portalB = takeFrom(near);
   if (portalA && portalB) { place('portalA', ...portalA); place('portalB', ...portalB); }
   // Cracked walls: real wall tiles a hammer can break for a shortcut.
@@ -68,6 +72,10 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
     const vert = isFloor(maze, x, y - 1) && isFloor(maze, x, y + 1);
     if ((horiz !== vert) && rng.next() < 0.3) { cracked.push([x, y]); features.set(key2(x, y), { type: 'cracked', x, y }); }
   }
+  // Sluice gates: 8 turning gates (10 in the biggest mazes), chosen so the
+  // maze stays connected in both states. Open gates are floor, shut are wall.
+  const sluices = chooseSluiceGates(maze, rng, spec.w >= 22 ? 10 : 8, start, exit);
+  for (const g of sluices) features.set(key2(g.x, g.y), { type: 'sluice', x: g.x, y: g.y, open: g.open });
   const wardens = [];
   for (let i = 0; i < spec.wardens; i++) {
     const p = takeFrom(far);
@@ -80,15 +88,17 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
   const state = {
     screen: 'play', mode, levelIndex, endlessDepth, spec, maze, features, exit, start,
     themeIndex: spec.theme, seed: spec.seed, shortest,
-    player: { x: start[0] + 0.5, y: start[1] + 0.5, angle: 0, hearts: 3, oil: 100, keys: 0, relics: 0, coins: 0, chalk: 3, hammer: false, boots: false, score: 0, moving: false, stepPhase: 0 },
+    player: { x: start[0] + 0.5, y: start[1] + 0.5, angle: 0, hearts: 3, oil: 100, keys: 0, relics: 0, coins: 0, chalk: 3, planks: 1, hammer: false, boots: false, moth: false, score: 0, moving: false, stepPhase: 0 },
     wardens, checkpoint: [...start],
     explored: new Uint8Array(maze.tw * maze.th), floorCount: floors.length, exploredCount: 0,
     visited: new Map(), time: 0, steps: 0, backtracks: 0, lastTile: key2(...start),
     tideLeft: spec.tide, tideTotal: spec.tide, par: spec.par,
-    distExit, maxExitDist, collapsed: new Set(), chalkMarks: new Set(),
+    distExit, maxExitDist, collapsed: new Set(), chalkMarks: new Set(), bridged: new Set(),
+    sluices, sluicePeriod: spec.sluice || 20, sluiceT: spec.sluice || 20, sluiceWarned: false, leverCooldown: 0,
+    moth: null,
     callouts: [], feed: [`Find ${spec.keys} Sun Key${spec.keys > 1 ? 's' : ''}, then reach the ★ Tide Gate.`],
     goalsDone: new Set(), clickPath: [], flareT: 0, compassT: 0, hurtT: 0, invulnT: 0, shake: 0,
-    stats: { flares: 0, damage: 0, chased: false, secret: false, portals: 0 },
+    stats: { flares: 0, damage: 0, chased: false, secret: false, portals: 0, turns: 0, levers: 0, bridges: 0, saltStuns: 0 },
     relicsTotal: relicCount, keysNeeded: spec.keys, finished: null, portalCooldown: 0, ventCooldown: 0,
   };
   revealAround(state, 3.4);
@@ -174,6 +184,36 @@ export function dropChalk(state) {
   callout(state, `Chalk mark left (${p.chalk} left)`, '#ffffff');
 }
 
+// The tide bell: every sluice gate turns, the route home changes.
+export function turnSluicesNow(state, byLever = false) {
+  const { turned, held } = turnSluiceGates(state);
+  state.stats.turns++;
+  if (byLever) state.stats.levers++;
+  state.sluiceT = state.sluicePeriod;
+  state.sluiceWarned = false;
+  callout(state, held
+    ? `SLUICES TURN ⇄ ${turned} gates flipped (${held} held open underfoot) — route changed!`
+    : `SLUICES TURN ⇄ ${turned} gates flipped — the route just changed!`, '#2ee6c8');
+  sfx.sluice();
+  revealAround(state, 4.2);
+}
+
+// Press F: lay a plank bridge over flood water or a collapsed tile ahead.
+export function placePlankBridge(state) {
+  const p = state.player;
+  if (p.planks <= 0) { callout(state, 'No planks — find a Plank Bridge ═ cache', '#ff9d9d'); return; }
+  const tx = Math.floor(p.x + Math.cos(p.angle) * 1.05);
+  const ty = Math.floor(p.y + Math.sin(p.angle) * 1.05);
+  const k = key2(tx, ty);
+  const needsBridge = state.collapsed.has(k) || (isFloor(state.maze, tx, ty) && isFlooded(state, tx, ty));
+  if (!needsBridge || state.bridged.has(k)) { callout(state, 'Face flood water or a collapse to lay a plank ═', '#ff9d9d'); return; }
+  p.planks--; state.stats.bridges++;
+  state.collapsed.delete(k);
+  state.bridged.add(k);
+  callout(state, `PLANK BRIDGE ═ laid (${p.planks} planks left) — cross dry!`, '#d9a05b');
+  sfx.crack();
+}
+
 function hurt(state, why) {
   if (state.invulnT > 0 || state.finished) return;
   const p = state.player;
@@ -219,6 +259,11 @@ function onEnterTile(state, tx, ty) {
       }
       break; }
     case 'vent': if (state.ventCooldown <= 0) { state.ventCooldown = 1; const a = p.angle; p.x += Math.cos(a) * 1.6; p.y += Math.sin(a) * 1.6; if (blocked(state, p.x, p.y)) { p.x -= Math.cos(a) * 1.6; p.y -= Math.sin(a) * 1.6; } callout(state, 'WIND VENT ≋ gust!', '#d6f5e3'); sfx.flare(); } break;
+    case 'lever': if (state.leverCooldown <= 0) { state.leverCooldown = 4; callout(state, 'SLUICE LEVER ⟳ pulled!', '#2ee6c8'); turnSluicesNow(state, true); } break;
+    case 'plank': p.planks += 2; take(`PLANK BRIDGE ═ +2 planks (${p.planks}) — F lays one`, '#d9a05b', sfx.coin); break;
+    case 'anchor': state.tideLeft += 25; state.tideTotal += 25; take('TIDE ANCHOR ⚓ — tide held back +25s', '#9db4ff', sfx.bell); break;
+    case 'salt': { let froze = 0; for (const w of state.wardens) if (Math.hypot(w.x - p.x, w.y - p.y) < 7) { w.stun = Math.max(w.stun || 0, 5); w.path = []; froze++; if (w.state === 'hunt') state.stats.saltStuns++; } take(froze ? `SALT WARD ✜ — ${froze} warden${froze > 1 ? 's' : ''} frozen 5s!` : 'SALT WARD ✜ — no warden near enough to freeze', '#ffffff', sfx.compass); break; }
+    case 'moth': p.moth = true; state.moth = { x: p.x, y: p.y, phase: 0 }; take('LANTERN MOTH 🦋 joined you — it flutters toward keys', '#ffe9a8', sfx.relic); break;
     case 'exit': if (p.keys >= state.keysNeeded) finishRun(state, true); break;
   }
 }
@@ -243,6 +288,10 @@ export function checkGoals(state, escaped) {
   if (escaped && state.stats.chased) done.add('warden');
   if (state.stats.secret) done.add('secret');
   if (p.score >= 2500) done.add('rich');
+  if (escaped && state.stats.turns >= 3) done.add('sluice');
+  if (state.stats.bridges >= 2) done.add('bridge');
+  if (escaped && p.moth) done.add('moth');
+  if (state.stats.saltStuns >= 1) done.add('salt');
   return done;
 }
 
@@ -274,6 +323,28 @@ export function updateRun(state, input, dt) {
   state.invulnT = Math.max(0, state.invulnT - dt);
   state.shake = Math.max(0, state.shake - dt);
   state.portalCooldown = Math.max(0, state.portalCooldown - dt);
+  state.leverCooldown = Math.max(0, state.leverCooldown - dt);
+  // Sluice bell countdown: warn at 3s, then the gates turn.
+  state.sluiceT -= dt;
+  if (state.sluiceT <= 3 && !state.sluiceWarned && state.sluices.length) {
+    state.sluiceWarned = true;
+    callout(state, 'SLUICES TURN IN 3 ⇄ — gates flash amber!', '#ffb347');
+    sfx.bell();
+  }
+  if (state.sluiceT <= 0 && state.sluices.length) turnSluicesNow(state);
+  // The moth trails the keeper, leaning toward the nearest Sun Key.
+  if (state.moth) {
+    const m = state.moth; m.phase += dt * 6;
+    let tx = p.x - Math.cos(p.angle) * 0.8, ty = p.y - Math.sin(p.angle) * 0.8 - 0.3;
+    let bestK = null, bestD = 1e9;
+    for (const f of state.features.values()) if (f.type === 'key') {
+      const d = Math.hypot(f.x + 0.5 - p.x, f.y + 0.5 - p.y);
+      if (d < bestD) { bestD = d; bestK = f; }
+    }
+    if (bestK) { tx += Math.sign(bestK.x + 0.5 - p.x) * 0.9; ty += Math.sign(bestK.y + 0.5 - p.y) * 0.9; }
+    m.x += (tx - m.x) * Math.min(1, dt * 3.2);
+    m.y += (ty - m.y) * Math.min(1, dt * 3.2);
+  }
   state.ventCooldown = Math.max(0, state.ventCooldown - dt);
   p.oil = Math.max(0, p.oil - dt * 0.55);
 
@@ -313,7 +384,7 @@ export function updateRun(state, input, dt) {
   let speed = 4.3;
   if (input.sprint && p.oil > 0) { speed = 6.4; p.oil = Math.max(0, p.oil - dt * 6); }
   if (!p.boots && here && (here.type === 'thorn' || here.type === 'pool')) speed *= 0.45;
-  if (!p.boots && isFlooded(state, tileX, tileY)) speed *= 0.62;
+  if (!p.boots && isFlooded(state, tileX, tileY) && !state.bridged.has(key2(tileX, tileY))) speed *= 0.62;
   p.moving = !!(vx || vy);
   if (p.moving) {
     const m = Math.hypot(vx, vy) || 1;
