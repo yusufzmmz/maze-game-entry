@@ -1,0 +1,375 @@
+// The run itself: placement, movement, tide, wardens, tools and goals.
+// Rendering never mutates this state; input only writes an intent object.
+
+import { CAMPAIGN, RELICS } from './data.js';
+import { generateMaze, distanceField, findPath, deadEnds, floorTiles, isFloor, WALL } from './maze.js';
+import { hashSeed, dailySeed } from './rng.js';
+import { sfx } from './audio.js';
+
+const key2 = (x, y) => `${x},${y}`;
+
+export function levelSpec(mode, levelIndex, endlessDepth = 0) {
+  if (mode === 'campaign') return { ...CAMPAIGN[levelIndex], seed: hashSeed(`campaign-${levelIndex}-lanternfall`) };
+  if (mode === 'sprint') return { name: 'Timed Sprint · 90 seconds', w: 13, h: 9, keys: 1, tide: 90, wardens: 1, par: 60, theme: 3, seed: hashSeed(`sprint-${Date.now()}`) };
+  if (mode === 'daily') return { name: 'Daily Seed · same maze for everyone', w: 17, h: 11, keys: 3, tide: 240, wardens: 2, par: 170, theme: 4, seed: dailySeed() };
+  const d = endlessDepth;
+  return { name: `Endless Descent · depth ${d + 1}`, w: Math.min(26, 13 + d * 2), h: Math.min(16, 9 + d), keys: Math.min(4, 1 + ((d / 2) | 0)), tide: Math.max(120, 230 - d * 12), wardens: Math.min(4, 1 + ((d / 2) | 0)), par: 120 + d * 25, theme: d % 6, seed: hashSeed(`endless-${d}-${Date.now()}`) };
+}
+
+export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDepth = 0) {
+  const spec = levelSpec(mode, levelIndex, endlessDepth);
+  if (seedOverride !== null) spec.seed = seedOverride;
+  const maze = generateMaze(spec.w, spec.h, spec.seed);
+  const rng = maze.rng;
+  const start = [1, 1];
+  const dist = distanceField(maze, start[0], start[1]);
+  const floors = floorTiles(maze);
+  // The way out is the farthest reachable room from the shrine.
+  let exit = start, best = -1;
+  for (const [x, y] of floors) { const d = dist[y * maze.tw + x]; if (d > best) { best = d; exit = [x, y]; } }
+  const shortest = best;
+  const features = new Map();
+  const taken = new Set([key2(...start), key2(...exit)]);
+  const place = (type, x, y, extra = {}) => { features.set(key2(x, y), { type, x, y, ...extra }); taken.add(key2(x, y)); };
+  place('shrine', ...start);
+  place('exit', ...exit);
+
+  const ends = rng.shuffle(deadEnds(maze).filter(([x, y]) => !taken.has(key2(x, y)) && dist[y * maze.tw + x] > 6));
+  const far = rng.shuffle(floors.filter(([x, y]) => !taken.has(key2(x, y)) && dist[y * maze.tw + x] > 8));
+  const near = rng.shuffle(floors.filter(([x, y]) => !taken.has(key2(x, y)) && dist[y * maze.tw + x] > 3));
+  const takeFrom = (pool) => { while (pool.length) { const p = pool.pop(); if (!taken.has(key2(...p))) return p; } return null; };
+
+  for (let i = 0; i < spec.keys; i++) { const p = takeFrom(ends) || takeFrom(far); if (p) place('key', ...p); }
+  const relicCount = Math.min(6, 2 + ((spec.w / 5) | 0));
+  const relicNames = rng.shuffle([...RELICS]);
+  for (let i = 0; i < relicCount; i++) { const p = takeFrom(ends) || takeFrom(far); if (p) place('relic', ...p, { label: relicNames[i] }); }
+  const scatter = (type, count, pool) => { for (let i = 0; i < count; i++) { const p = takeFrom(pool); if (p) place(type, ...p); } };
+  scatter('coin', 16, near); scatter('oil', 4, near); scatter('heart', 2, far);
+  // Hazards sit at junctions, never sealing the only corridor: a wrong
+  // turn must be a choice that costs, not a tax nobody can dodge.
+  const junctions = rng.shuffle(near.filter(([x, y]) => {
+    let open = 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (isFloor(maze, x + dx, y + dy)) open++;
+    return open >= 3;
+  }));
+  scatter('spike', 5 + levelIndex, junctions.length ? junctions : near);
+  scatter('thorn', 6, near); scatter('crumble', 5, near);
+  scatter('pool', 6, near); scatter('chalk', 2, near); scatter('crystal', 2, far);
+  scatter('compass', 1, far); scatter('bell', 2, near); scatter('vent', 3, near);
+  scatter('mirror', 1, far); scatter('hammer', 1, far); scatter('boots', 1, far);
+  scatter('alcove', 2, ends.length ? ends : far);
+  const portalA = takeFrom(far), portalB = takeFrom(near);
+  if (portalA && portalB) { place('portalA', ...portalA); place('portalB', ...portalB); }
+  // Cracked walls: real wall tiles a hammer can break for a shortcut.
+  const cracked = [];
+  for (let y = 2; y < maze.th - 2 && cracked.length < 4; y++) for (let x = 2; x < maze.tw - 2 && cracked.length < 4; x++) {
+    if (maze.grid[y * maze.tw + x] !== WALL) continue;
+    const horiz = isFloor(maze, x - 1, y) && isFloor(maze, x + 1, y);
+    const vert = isFloor(maze, x, y - 1) && isFloor(maze, x, y + 1);
+    if ((horiz !== vert) && rng.next() < 0.3) { cracked.push([x, y]); features.set(key2(x, y), { type: 'cracked', x, y }); }
+  }
+  const wardens = [];
+  for (let i = 0; i < spec.wardens; i++) {
+    const p = takeFrom(far);
+    if (p) { place('nest', ...p); wardens.push({ x: p[0] + 0.5, y: p[1] + 0.5, path: [], repath: i * 0.2, state: 'prowl', speed: 2.15 + i * 0.15 + levelIndex * 0.02 }); }
+  }
+  // Tide floods inward from the gate: rank every floor tile by distance to it.
+  const distExit = distanceField(maze, exit[0], exit[1]);
+  const maxExitDist = Math.max(...floors.map(([x, y]) => distExit[y * maze.tw + x]));
+
+  const state = {
+    screen: 'play', mode, levelIndex, endlessDepth, spec, maze, features, exit, start,
+    themeIndex: spec.theme, seed: spec.seed, shortest,
+    player: { x: start[0] + 0.5, y: start[1] + 0.5, angle: 0, hearts: 3, oil: 100, keys: 0, relics: 0, coins: 0, chalk: 3, hammer: false, boots: false, score: 0, moving: false, stepPhase: 0 },
+    wardens, checkpoint: [...start],
+    explored: new Uint8Array(maze.tw * maze.th), floorCount: floors.length, exploredCount: 0,
+    visited: new Map(), time: 0, steps: 0, backtracks: 0, lastTile: key2(...start),
+    tideLeft: spec.tide, tideTotal: spec.tide, par: spec.par,
+    distExit, maxExitDist, collapsed: new Set(), chalkMarks: new Set(),
+    callouts: [], feed: [`Find ${spec.keys} Sun Key${spec.keys > 1 ? 's' : ''}, then reach the ★ Tide Gate.`],
+    goalsDone: new Set(), clickPath: [], flareT: 0, compassT: 0, hurtT: 0, invulnT: 0, shake: 0,
+    stats: { flares: 0, damage: 0, chased: false, secret: false, portals: 0 },
+    relicsTotal: relicCount, keysNeeded: spec.keys, finished: null, portalCooldown: 0, ventCooldown: 0,
+  };
+  revealAround(state, 3.4);
+  return state;
+}
+
+export function callout(state, text, color = '#ffd873') {
+  state.callouts.push({ text, color, t: 0 });
+  if (state.callouts.length > 4) state.callouts.shift();
+  state.feed.unshift(text);
+  state.feed = state.feed.slice(0, 5);
+}
+
+export function revealAround(state, radius) {
+  const { maze, player } = state;
+  const px = Math.floor(player.x), py = Math.floor(player.y);
+  const r = Math.ceil(radius);
+  for (let y = py - r; y <= py + r; y++) for (let x = px - r; x <= px + r; x++) {
+    if (x < 0 || y < 0 || x >= maze.tw || y >= maze.th) continue;
+    if (Math.hypot(x + 0.5 - player.x, y + 0.5 - player.y) > radius) continue;
+    const i = y * maze.tw + x;
+    if (!state.explored[i]) { state.explored[i] = 1; if (maze.grid[i] !== WALL) state.exploredCount++; }
+  }
+}
+
+export function mapPercent(state) { return Math.round((state.exploredCount / state.floorCount) * 100); }
+export function floodFraction(state) { return 1 - Math.max(0, state.tideLeft) / state.tideTotal; }
+export function isFlooded(state, x, y) {
+  const d = state.distExit[y * state.maze.tw + x];
+  return d >= 0 && d / state.maxExitDist < floodFraction(state) * 0.85;
+}
+
+function blocked(state, x, y) {
+  const { maze } = state;
+  const tx = Math.floor(x), ty = Math.floor(y);
+  if (tx < 0 || ty < 0 || tx >= maze.tw || ty >= maze.th) return true;
+  if (state.collapsed.has(key2(tx, ty))) return true;
+  const f = state.features.get(key2(tx, ty));
+  if (f && f.type === 'cracked') return !state.player.hammer;
+  if (f && f.type === 'exit' && state.player.keys < state.keysNeeded) return true;
+  return maze.grid[ty * maze.tw + tx] === WALL;
+}
+
+function tryMove(state, dx, dy) {
+  const p = state.player, r = 0.3;
+  const nx = p.x + dx;
+  if (!blocked(state, nx + Math.sign(dx) * r, p.y - r * 0.7) && !blocked(state, nx + Math.sign(dx) * r, p.y + r * 0.7)) p.x = nx;
+  const ny = p.y + dy;
+  if (!blocked(state, p.x - r * 0.7, ny + Math.sign(dy) * r) && !blocked(state, p.x + r * 0.7, ny + Math.sign(dy) * r)) p.y = ny;
+}
+
+export function clickTo(state, tx, ty) {
+  const p = state.player;
+  const path = findPath(state.maze, Math.floor(p.x), Math.floor(p.y), tx, ty, (x, y) => {
+    if (state.collapsed.has(key2(x, y))) return false;
+    const f = state.features.get(key2(x, y));
+    return !(f && (f.type === 'portalA' || f.type === 'portalB' || f.type === 'spike')) || (x === tx && y === ty);
+  });
+  if (path && path.length > 1) { state.clickPath = path.slice(1); callout(state, `Route plotted — ${path.length - 1} tiles`, '#a8ffe9'); }
+}
+
+export function useFlare(state) {
+  const p = state.player;
+  if (p.oil < 18) { callout(state, 'Not enough oil for a flare!', '#ff9d9d'); return; }
+  p.oil -= 18; state.flareT = 2.2; state.stats.flares++;
+  revealAround(state, 7);
+  callout(state, 'LANTERN FLARE! Map filled around you', '#ffd873');
+  sfx.flare();
+}
+
+export function useCompass(state) {
+  if (state.player.oil < 8) { callout(state, 'Not enough oil for a compass pulse', '#ff9d9d'); return; }
+  state.player.oil -= 8; state.compassT = 6;
+  callout(state, 'COMPASS PULSE — follow the green arrow to the ★', '#7dffb0');
+  sfx.compass();
+}
+
+export function dropChalk(state) {
+  const p = state.player;
+  if (p.chalk <= 0) { callout(state, 'No chalk left — find a Chalk Cache ✎', '#ff9d9d'); return; }
+  p.chalk--;
+  state.chalkMarks.add(key2(Math.floor(p.x), Math.floor(p.y)));
+  callout(state, `Chalk mark left (${p.chalk} left)`, '#ffffff');
+}
+
+function hurt(state, why) {
+  if (state.invulnT > 0 || state.finished) return;
+  const p = state.player;
+  p.hearts--; state.stats.damage++; state.hurtT = 0.7; state.invulnT = 1.6; state.shake = 0.45;
+  callout(state, `${why}  ♥ ${Math.max(0, p.hearts)} left`, '#ff6b6b');
+  sfx.hurt();
+  if (p.hearts <= 0) finishRun(state, false, 'The lantern went out.');
+}
+
+function onEnterTile(state, tx, ty) {
+  const p = state.player, k = key2(tx, ty);
+  state.steps++;
+  const seenCount = state.visited.get(k) || 0;
+  if (seenCount > 0) state.backtracks++;
+  state.visited.set(k, seenCount + 1);
+  const f = state.features.get(k);
+  if (!f) return;
+  const take = (msg, color, sound) => { state.features.delete(k); callout(state, msg, color); if (sound) sound(); };
+  switch (f.type) {
+    case 'key': p.keys++; take(`SUN KEY ${p.keys}/${state.keysNeeded} ⚷`, '#ffe45e', sfx.key);
+      if (p.keys >= state.keysNeeded) callout(state, 'THE TIDE GATE IS OPEN ★ — RUN!', '#7dffb0'); break;
+    case 'relic': p.relics++; p.score += 250; take(`RELIC ${p.relics}/${state.relicsTotal}: ${f.label} +250`, '#ff9de2', sfx.relic); break;
+    case 'coin': p.coins++; p.score += 50; take(`Brass Coin +50 (${p.coins})`, '#f2c94c', sfx.coin); break;
+    case 'oil': p.oil = Math.min(100, p.oil + 40); take('Lantern Oil +40 ◍', '#ffb347', sfx.oil); break;
+    case 'heart': p.hearts = Math.min(5, p.hearts + 1); take(`Warm Heart ♥ ${p.hearts}`, '#ff6b6b', sfx.heart); break;
+    case 'chalk': p.chalk += 3; take(`Chalk Cache +3 ✎ (${p.chalk})`, '#ffffff', sfx.coin); break;
+    case 'hammer': p.hammer = true; take('BRASS HAMMER ⚒ — cracked walls break now', '#d9a05b', sfx.crack); break;
+    case 'boots': p.boots = true; take('WADING BOOTS ♞ — water and thorn cannot slow you', '#a3d97e', sfx.heart); break;
+    case 'crystal': { const before = mapPercent(state); revealAround(state, 9); take(`ECHO CRYSTAL ◇ map ${before}% → ${mapPercent(state)}%`, '#8ef6ff', sfx.compass); break; }
+    case 'compass': state.compassT = 6; take('COMPASS SHRINE ✦ — the way out glows', '#a8ffe9', sfx.compass); break;
+    case 'bell': state.checkpoint = [tx, ty]; callout(state, 'CHECKPOINT BELL ♪ rung', '#ffe9a8'); sfx.bell(); break;
+    case 'alcove': p.score += 400; state.stats.secret = true; take('SECRET ALCOVE ? +400', '#c39bff', sfx.relic); break;
+    case 'mirror': { const w = nearestWarden(state); callout(state, w ? `STILL MIRROR ◐ — a warden is ${Math.round(Math.hypot(w.x - p.x, w.y - p.y))} tiles away` : 'STILL MIRROR ◐ — no warden hunts here', '#e6e6fa'); sfx.compass(); break; }
+    case 'spike': hurt(state, 'SHELL SPIKES ✕'); break;
+    case 'crumble': setTimeout(() => {}, 0); state.pendingCollapse = k; callout(state, 'CRUMBLING FLOOR ▦ — keep moving!', '#c9a44c'); sfx.crumble(); break;
+    case 'portalA': case 'portalB': {
+      if (state.portalCooldown > 0) break;
+      const twinType = f.type === 'portalA' ? 'portalB' : 'portalA';
+      for (const g of state.features.values()) if (g.type === twinType) {
+        p.x = g.x + 0.5; p.y = g.y + 0.5; state.portalCooldown = 1.2; state.stats.portals++;
+        state.clickPath = []; revealAround(state, 3.4);
+        callout(state, 'PORTAL ◎ — the maze folds around you', '#9db4ff'); sfx.portal();
+      }
+      break; }
+    case 'vent': if (state.ventCooldown <= 0) { state.ventCooldown = 1; const a = p.angle; p.x += Math.cos(a) * 1.6; p.y += Math.sin(a) * 1.6; if (blocked(state, p.x, p.y)) { p.x -= Math.cos(a) * 1.6; p.y -= Math.sin(a) * 1.6; } callout(state, 'WIND VENT ≋ gust!', '#d6f5e3'); sfx.flare(); } break;
+    case 'exit': if (p.keys >= state.keysNeeded) finishRun(state, true); break;
+  }
+}
+
+export function nearestWarden(state) {
+  let bestW = null, bestD = 1e9;
+  for (const w of state.wardens) { const d = Math.hypot(w.x - state.player.x, w.y - state.player.y); if (d < bestD) { bestD = d; bestW = w; } }
+  return bestW;
+}
+
+export function checkGoals(state, escaped) {
+  const p = state.player, done = new Set();
+  if (escaped) done.add('escape');
+  if (p.keys >= state.keysNeeded) done.add('keys');
+  if (p.relics >= state.relicsTotal) done.add('relics');
+  if (escaped && state.time <= state.par) done.add('par');
+  if (mapPercent(state) >= 90) done.add('map90');
+  if (escaped && state.stats.damage === 0) done.add('untouched');
+  if (escaped && state.stats.flares === 0) done.add('dark');
+  if (escaped && state.steps <= state.shortest * 1.3 + state.keysNeeded * 40) done.add('efficient');
+  if (escaped && state.backtracks < 12) done.add('noretreat');
+  if (escaped && state.stats.chased) done.add('warden');
+  if (state.stats.secret) done.add('secret');
+  if (p.score >= 2500) done.add('rich');
+  return done;
+}
+
+export function finishRun(state, escaped, reason = '') {
+  if (state.finished) return;
+  const p = state.player;
+  let bonus = 0;
+  if (escaped) {
+    bonus = Math.max(0, Math.round(state.tideLeft)) * 5 + p.hearts * 150 + mapPercent(state) * 4;
+    p.score += bonus;
+  }
+  state.goalsDone = checkGoals(state, escaped);
+  state.finished = { escaped, reason, bonus, stars: escaped ? 1 + (state.time <= state.par ? 1 : 0) + (p.relics >= state.relicsTotal ? 1 : 0) : 0 };
+  state.screen = escaped ? 'win' : 'lose';
+  if (escaped) sfx.win(); else sfx.lose();
+}
+
+export function updateRun(state, input, dt) {
+  if (state.screen !== 'play' || state.finished) return;
+  const p = state.player;
+  state.time += dt;
+  state.tideLeft -= dt;
+  if (state.tideLeft <= 0) { state.tideLeft = 0; finishRun(state, false, 'The tide took the maze.'); return; }
+  for (const c of state.callouts) c.t += dt;
+  state.callouts = state.callouts.filter((c) => c.t < 3.2);
+  state.flareT = Math.max(0, state.flareT - dt);
+  state.compassT = Math.max(0, state.compassT - dt);
+  state.hurtT = Math.max(0, state.hurtT - dt);
+  state.invulnT = Math.max(0, state.invulnT - dt);
+  state.shake = Math.max(0, state.shake - dt);
+  state.portalCooldown = Math.max(0, state.portalCooldown - dt);
+  state.ventCooldown = Math.max(0, state.ventCooldown - dt);
+  p.oil = Math.max(0, p.oil - dt * 0.55);
+
+  // Cracked wall the player is pushing on, hammer in hand.
+  if (p.hammer && (input.dx || input.dy)) {
+    const tx = Math.floor(p.x + input.dx * 0.75), ty = Math.floor(p.y + input.dy * 0.75);
+    const f = state.features.get(key2(tx, ty));
+    if (f && f.type === 'cracked') {
+      state.features.delete(key2(tx, ty));
+      state.maze.grid[ty * state.maze.tw + tx] = 0;
+      state.floorCount++;
+      callout(state, 'CRACKED WALL ╳ smashed — shortcut!', '#d9a05b'); sfx.crack();
+    }
+  }
+  // Locked gate feedback when pushing against it.
+  if (input.dx || input.dy) {
+    const tx = Math.floor(p.x + input.dx * 0.75), ty = Math.floor(p.y + input.dy * 0.75);
+    const f = state.features.get(key2(tx, ty));
+    if (f && f.type === 'exit' && p.keys < state.keysNeeded && !state.gateWarned) {
+      state.gateWarned = true;
+      callout(state, `TIDE GATE LOCKED ★ — need ${state.keysNeeded - p.keys} more Sun Key${state.keysNeeded - p.keys > 1 ? 's' : ''} ⚷`, '#ff9d9d');
+      sfx.gateLocked();
+      setTimeout(() => { state.gateWarned = false; }, 2500);
+    }
+  }
+
+  let vx = input.dx, vy = input.dy;
+  if (!vx && !vy && state.clickPath.length) {
+    const [tx, ty] = state.clickPath[0];
+    const dx = tx + 0.5 - p.x, dy = ty + 0.5 - p.y;
+    if (Math.hypot(dx, dy) < 0.12) state.clickPath.shift();
+    else { const m = Math.hypot(dx, dy); vx = dx / m; vy = dy / m; }
+  } else if (vx || vy) state.clickPath = [];
+
+  const tileX = Math.floor(p.x), tileY = Math.floor(p.y);
+  const here = state.features.get(key2(tileX, tileY));
+  let speed = 4.3;
+  if (input.sprint && p.oil > 0) { speed = 6.4; p.oil = Math.max(0, p.oil - dt * 6); }
+  if (!p.boots && here && (here.type === 'thorn' || here.type === 'pool')) speed *= 0.45;
+  if (!p.boots && isFlooded(state, tileX, tileY)) speed *= 0.62;
+  p.moving = !!(vx || vy);
+  if (p.moving) {
+    const m = Math.hypot(vx, vy) || 1;
+    p.angle = Math.atan2(vy, vx);
+    tryMove(state, (vx / m) * speed * dt, (vy / m) * speed * dt);
+    p.stepPhase += dt * speed * 2.2;
+    if (Math.random() < dt * 3) { if (isFlooded(state, tileX, tileY)) sfx.splash(); else sfx.step(); }
+  }
+  const ntx = Math.floor(p.x), nty = Math.floor(p.y), nk = key2(ntx, nty);
+  if (nk !== state.lastTile) {
+    if (state.pendingCollapse && state.pendingCollapse !== nk) {
+      state.collapsed.add(state.pendingCollapse);
+      state.features.delete(state.pendingCollapse);
+      state.pendingCollapse = null;
+    }
+    state.lastTile = nk;
+    onEnterTile(state, ntx, nty);
+  }
+  revealAround(state, state.flareT > 0 ? 6.5 : 3.4 + (p.oil > 50 ? 0.5 : 0));
+
+  // Wardens: prowl until close, then hunt along the shortest route.
+  for (const w of state.wardens) {
+    if (w.stun > 0) { w.stun -= dt; continue; }
+    const d = Math.hypot(w.x - p.x, w.y - p.y);
+    w.state = d < 5 ? 'hunt' : 'prowl';
+    if (w.state === 'hunt') {
+      state.stats.chased = true;
+      if (d < 3.2 && Math.random() < dt * 0.7) { callout(state, 'WARDEN CLOSE ☠ — RUN!', '#ff5e5e'); sfx.wardenNear(); }
+    }
+    w.repath -= dt;
+    if (w.repath <= 0) {
+      w.repath = 0.45;
+      const target = w.state === 'hunt' ? [Math.floor(p.x), Math.floor(p.y)] : [Math.floor(w.x), Math.floor(w.y)];
+      if (w.state === 'hunt') w.path = (findPath(state.maze, Math.floor(w.x), Math.floor(w.y), target[0], target[1],
+        (x, y) => !state.collapsed.has(key2(x, y))) || []).slice(1);
+    }
+    if (w.path.length) {
+      const [tx, ty] = w.path[0];
+      const dx = tx + 0.5 - w.x, dy = ty + 0.5 - w.y, m = Math.hypot(dx, dy);
+      if (m < 0.1) w.path.shift();
+      else { const sp = w.speed * (w.state === 'hunt' ? 1 : 0.55); w.x += (dx / m) * sp * dt; w.y += (dy / m) * sp * dt; }
+    }
+    if (d < 0.55 && state.invulnT <= 0) {
+      w.stun = 3; w.path = []; // the warden gloats; you get a head start
+      hurt(state, 'THE WARDEN CAUGHT YOU ☠');
+      if (!state.finished) {
+        p.x = state.checkpoint[0] + 0.5; p.y = state.checkpoint[1] + 0.5;
+        state.clickPath = [];
+        callout(state, 'Back at the checkpoint bell ♪', '#ffe9a8');
+      }
+    }
+  }
+  if (!state.finished) state.goalsDone = checkGoals(state, false);
+}
+
+export function formatTime(seconds) {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
