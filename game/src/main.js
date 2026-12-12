@@ -95,6 +95,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   ui.buttons = [];
+  ctx.fillStyle = '#07141f'; ctx.fillRect(0, 0, 1280, 720);
   if (screen === 'menu') {
     drawMenu(ctx, ui, now);
   } else if (state) {

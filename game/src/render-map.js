@@ -19,7 +19,7 @@ const tileById = Object.fromEntries(TILES.map((t) => [t.id, t]));
 // it still shows the whole maze.
 export function mazeGeometry(state) {
   const { maze, player } = state, box = LAYOUT.maze;
-  const tile = Math.min(box.w / maze.tw, box.h / maze.th) * 1.18;
+  const tile = Math.min(36, Math.min(box.w / maze.tw, box.h / maze.th) * 1.18);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const ox = tile * maze.tw <= box.w
     ? box.x + (box.w - tile * maze.tw) / 2
