@@ -83,6 +83,15 @@ export const TILES = [
   { id: 'vault',    name: 'Sun Vault',       glyph: '⚿', color: '#ffe45e', effect: 'opens only with every Sun Key: +600 score' },
 ];
 
+// Three warden kinds, three different hunts: the Hunter runs you down,
+// the Ambusher cuts to where you are heading, the Patroller walks a
+// beat and only charges when you cross it.
+export const WARDENS = [
+  { id: 'hunter',   name: 'Hunter Warden',   glyph: '☠', color: '#e62e2e', effect: 'hunts straight at you along the shortest route' },
+  { id: 'ambusher', name: 'Ambusher Warden', glyph: '⚔', color: '#ff7a1a', effect: 'cuts ahead to the corridor you are running into' },
+  { id: 'patroller',name: 'Patroller Warden',glyph: '♟', color: '#c94cff', effect: 'walks a fixed beat, charges only when you cross it' },
+];
+
 export const RELICS = [
   'Astrolabe of the Ninth Tide', 'Bell of the Sunken Arcade', 'Chart of Vanished Coasts',
   'Crown of Salt and Reed', 'Lantern of the First Keeper', 'Pearl the Sea Returned',

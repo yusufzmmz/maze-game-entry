@@ -1,7 +1,7 @@
 // The run itself: placement, movement, tide, wardens, tools and goals.
 // Rendering never mutates this state; input only writes an intent object.
 
-import { CAMPAIGN, RELICS } from './data.js';
+import { CAMPAIGN, RELICS, WARDENS } from './data.js';
 import { generateMaze, distanceField, findPath, deadEnds, floorTiles, isFloor, WALL } from './maze.js';
 import { hashSeed, dailySeed } from './rng.js';
 import { sfx } from './audio.js';
@@ -87,7 +87,7 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
   const wardens = [];
   for (let i = 0; i < spec.wardens; i++) {
     const p = takeFrom(far);
-    if (p) { place('nest', ...p); wardens.push({ x: p[0] + 0.5, y: p[1] + 0.5, path: [], repath: i * 0.2, state: 'prowl', speed: 2.15 + i * 0.15 + levelIndex * 0.02 }); }
+    if (p) { place('nest', ...p); wardens.push({ x: p[0] + 0.5, y: p[1] + 0.5, path: [], repath: i * 0.2, state: 'prowl', kind: WARDENS[i % WARDENS.length].id, home: [p[0], p[1]], beat: 0, speed: 2.15 + i * 0.15 + levelIndex * 0.02 }); }
   }
   // Tide floods inward from the gate: rank every floor tile by distance to it.
   const distExit = distanceField(maze, exit[0], exit[1]);
@@ -444,7 +444,10 @@ export function updateRun(state, input, dt) {
   for (const w of state.wardens) {
     if (w.stun > 0) { w.stun -= dt; continue; }
     const d = Math.hypot(w.x - p.x, w.y - p.y);
-    w.state = d < 5 ? 'hunt' : 'prowl';
+    // Three hunts: Hunter charges from afar, Ambusher cuts ahead of your
+    // run, Patroller only charges when you cross its beat.
+    const huntRange = w.kind === 'patroller' ? 3 : 5.5;
+    w.state = d < huntRange ? 'hunt' : 'prowl';
     if (w.state === 'hunt') {
       state.stats.chased = true;
       if (d < 3.2 && Math.random() < dt * 0.7) { callout(state, 'WARDEN CLOSE ☠ — RUN!', '#ff5e5e'); sfx.wardenNear(); }
@@ -452,8 +455,17 @@ export function updateRun(state, input, dt) {
     w.repath -= dt;
     if (w.repath <= 0) {
       w.repath = 0.45;
-      const target = w.state === 'hunt' ? [Math.floor(p.x), Math.floor(p.y)] : [Math.floor(w.x), Math.floor(w.y)];
-      if (w.state === 'hunt') w.path = (findPath(state.maze, Math.floor(w.x), Math.floor(w.y), target[0], target[1],
+      let target = null;
+      if (w.state === 'hunt' && w.kind === 'ambusher') {
+        // Aim where the keeper is heading, not where they stand.
+        const ax = Math.floor(p.x + Math.cos(p.angle) * 4), ay = Math.floor(p.y + Math.sin(p.angle) * 4);
+        target = isFloor(state.maze, ax, ay) ? [ax, ay] : [Math.floor(p.x), Math.floor(p.y)];
+      } else if (w.state === 'hunt') target = [Math.floor(p.x), Math.floor(p.y)];
+      else if (w.kind === 'patroller') {
+        if (!w.path.length) w.beat = 1 - (w.beat || 0);
+        target = w.beat ? state.start : (w.home || state.start);
+      }
+      if (target) w.path = (findPath(state.maze, Math.floor(w.x), Math.floor(w.y), target[0], target[1],
         (x, y) => !state.collapsed.has(key2(x, y))) || []).slice(1);
     }
     if (w.path.length) {

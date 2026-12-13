@@ -103,7 +103,7 @@ export function drawMenu(ctx, ui, now) {
   ctx.font = 'italic 22px Georgia'; ctx.fillStyle = '#cfe6dd';
   ctx.fillText('Outrun your echo: a ghost runs the perfect route through the turning maze — beat it to the gate.', 640, 138);
   ctx.font = 'bold 19px Georgia'; ctx.fillStyle = '#a8ffe9';
-  ctx.fillText('24 named mazes  ·  36 tile kinds  ·  20 goals  ·  6 modes  ·  echo ghost, turning sluices, gale sails, sun vault', 640, 166);
+  ctx.fillText('24 named mazes  ·  36 tile kinds  ·  20 goals  ·  6 modes  ·  echo ghost, 3 warden kinds, turning sluices, sun vault', 640, 166);
 
   ui.buttons = [];
   MODES.forEach((mode, i) => {

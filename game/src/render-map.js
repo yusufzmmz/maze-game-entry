@@ -2,7 +2,7 @@
 // warm corridors, a keeper you cannot lose, sluice gates flashing amber
 // before they turn, and the map that fills gold as you explore.
 
-import { TILES, THEMES } from './data.js';
+import { TILES, THEMES, WARDENS } from './data.js';
 import { WALL } from './maze.js';
 import { isFlooded, mapPercent } from './engine.js';
 
@@ -133,14 +133,15 @@ export function drawMaze(ctx, state, now) {
     const seen = state.explored[Math.floor(w.y) * maze.tw + Math.floor(w.x)] || Math.hypot(w.x - player.x, w.y - player.y) < 4.5;
     if (!seen) continue;
     const cx = ox + w.x * tile, cy = oy + w.y * tile;
-    ctx.fillStyle = w.stun > 0 ? '#7d8a99' : w.state === 'hunt' ? '#e62e2e' : '#8e2f35';
+    const kind = WARDENS.find((k) => k.id === w.kind) || WARDENS[0];
+    ctx.fillStyle = w.stun > 0 ? '#7d8a99' : w.state === 'hunt' ? kind.color : '#8e2f35';
     ctx.beginPath(); ctx.arc(cx, cy, tile * 0.52, 0, 7); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
-    drawGlyph(ctx, '☠', cx, cy, tile * 1.0, '#ffffff');
+    drawGlyph(ctx, kind.glyph, cx, cy, tile * 1.0, '#ffffff');
     ctx.font = `bold ${Math.max(11, tile * 0.5)}px Georgia`; ctx.textAlign = 'center';
     ctx.fillStyle = w.stun > 0 ? '#cfe6dd' : '#ff8a80';
     ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 3;
-    const wlabel = w.stun > 0 ? 'FROZEN ✜' : w.state === 'hunt' ? 'WARDEN!' : 'warden';
+    const wlabel = w.stun > 0 ? 'FROZEN ✜' : `${kind.name.split(' ')[0].toUpperCase()}${w.state === 'hunt' ? '!' : ''}`;
     ctx.strokeText(wlabel, cx, cy - tile * 0.72); ctx.fillText(wlabel, cx, cy - tile * 0.72);
   }
 
