@@ -41,7 +41,7 @@ function handleAction(action) {
   if (action === 'retry') { startRun(state.mode, state.levelIndex); return; }
   if (action === 'next') {
     if (state.mode === 'endless') { endlessDepth++; startRun('endless', 0); }
-    else { ui.levelIndex = Math.min(17, state.levelIndex + 1); startRun('campaign', ui.levelIndex); }
+    else { ui.levelIndex = Math.min(23, state.levelIndex + 1); startRun('campaign', ui.levelIndex); }
     return;
   }
   if (action === 'menu') { screen = 'menu'; state = null; return; }
@@ -108,7 +108,7 @@ function frame(now) {
       if (recordedFinish !== state && !shotName) {
         recordedFinish = state;
         if (state.finished.escaped && state.mode === 'campaign') {
-          ui.unlocked = Math.max(ui.unlocked, Math.min(17, state.levelIndex + 1));
+          ui.unlocked = Math.max(ui.unlocked, Math.min(23, state.levelIndex + 1));
           const label = formatTime(state.time);
           if (!ui.best[state.levelIndex]) ui.best[state.levelIndex] = label;
           saveProgress();

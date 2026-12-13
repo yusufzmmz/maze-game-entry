@@ -1,4 +1,4 @@
-// Top-down rendering v2: a big maze you can see at a glance — dark walls,
+// Top-down rendering v3: a big maze you can see at a glance — dark walls,
 // warm corridors, a keeper you cannot lose, sluice gates flashing amber
 // before they turn, and the map that fills gold as you explore.
 
@@ -98,7 +98,7 @@ export function drawMaze(ctx, state, now) {
   for (const f of state.features.values()) {
     if (f.type === 'sluice' || f.type === 'cracked') continue;
     const seen = state.explored[f.y * maze.tw + f.x];
-    const always = f.type === 'exit' || f.type === 'lever' || (state.compassT > 0 && f.type === 'key');
+    const always = f.type === 'exit' || f.type === 'lever' || ((state.compassT > 0 || state.beaconLit) && f.type === 'key');
     if (!seen && !always) continue;
     const def = tileById[f.type];
     const cx = ox + (f.x + 0.5) * tile, cy = oy + (f.y + 0.5) * tile;
@@ -113,7 +113,7 @@ export function drawMaze(ctx, state, now) {
       ctx.fillStyle = '#eafff1'; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 4;
       const label = open ? 'EXIT OPEN ★' : `EXIT ${player.keys}/${state.keysNeeded} ⚷`;
       ctx.strokeText(label, cx, cy - tile * 0.95); ctx.fillText(label, cx, cy - tile * 0.95);
-    } else if (f.type === 'key' || f.type === 'relic' || f.type === 'lever' || f.type === 'moth' || f.type === 'anchor') {
+    } else if (['key', 'relic', 'lever', 'moth', 'anchor', 'gale', 'still', 'beacon', 'vault', 'echo', 'snare'].includes(f.type)) {
       ctx.fillStyle = f.type === 'lever' ? 'rgba(6,60,52,0.85)' : 'rgba(20,16,4,0.6)';
       ctx.beginPath(); ctx.arc(cx, cy, tile * 0.5 * pulse, 0, 7); ctx.fill();
       ctx.strokeStyle = def.color; ctx.lineWidth = 1.8; ctx.stroke();
@@ -142,6 +142,33 @@ export function drawMaze(ctx, state, now) {
     ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 3;
     const wlabel = w.stun > 0 ? 'FROZEN ✜' : w.state === 'hunt' ? 'WARDEN!' : 'warden';
     ctx.strokeText(wlabel, cx, cy - tile * 0.72); ctx.fillText(wlabel, cx, cy - tile * 0.72);
+  }
+
+  // The Echo Keeper: your ghost on the perfect route, big, cyan and
+  // labelled, with its travelled trail dotted behind it — the race you
+  // can read in one glance: are you ahead of the route you should take?
+  if (state.echo) {
+    const echo = state.echo;
+    ctx.fillStyle = 'rgba(107,232,255,0.55)';
+    const travelled = Math.floor(echo.dist);
+    for (let i = Math.max(0, travelled - 26); i <= travelled && i < echo.route.length; i++) {
+      const [tx, ty] = echo.route[i];
+      ctx.beginPath();
+      ctx.arc(ox + (tx + 0.5) * tile, oy + (ty + 0.5) * tile, Math.max(2, tile * 0.13), 0, 7);
+      ctx.fill();
+    }
+    const ex = ox + echo.x * tile, ey = oy + echo.y * tile;
+    const pulse = 1 + Math.sin(now / 240) * 0.1;
+    ctx.fillStyle = 'rgba(107,232,255,0.28)';
+    ctx.beginPath(); ctx.arc(ex, ey, tile * 0.85 * pulse, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(160,240,255,0.92)';
+    ctx.beginPath(); ctx.arc(ex, ey, tile * 0.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+    drawGlyph(ctx, '◉', ex, ey, tile * 1.05, '#06455e');
+    ctx.font = `bold ${Math.max(12, tile * 0.52)}px Georgia`; ctx.textAlign = 'center';
+    ctx.fillStyle = '#a8f0ff'; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 4;
+    const elabel = echo.finished ? 'ECHO HOME ◉' : '▼ ECHO';
+    ctx.strokeText(elabel, ex, ey - tile * 0.82); ctx.fillText(elabel, ex, ey - tile * 0.82);
   }
 
   // Lantern glow over the keeper.
@@ -272,7 +299,7 @@ export function drawFillingMap(ctx, state, x, y, w, h) {
   ctx.fillStyle = '#ffd873'; ctx.font = 'bold 16px Georgia'; ctx.textAlign = 'left';
   ctx.fillText(`MAP THAT FILLS — ${mapPercent(state)}%`, x + 12, y + 23);
   ctx.fillStyle = '#b9c9c4'; ctx.font = '12px Georgia'; ctx.textAlign = 'right';
-  ctx.fillText('● you ★ exit ⇄ sluice', x + w - 10, y + 23);
+  ctx.fillText('● you ◉ echo ★ exit ⇄ sluice', x + w - 10, y + 23);
   const tile = Math.min((w - 20) / maze.tw, (h - 42) / maze.th);
   const ox = x + (w - tile * maze.tw) / 2, oy = y + 32 + (h - 42 - tile * maze.th) / 2;
   for (let ty = 0; ty < maze.th; ty++) for (let tx = 0; tx < maze.tw; tx++) {
@@ -296,6 +323,10 @@ export function drawFillingMap(ctx, state, x, y, w, h) {
       ctx.fillStyle = '#2ee6c8'; ctx.font = `bold ${Math.max(11, tile * 1.6)}px Georgia`; ctx.textAlign = 'center';
       ctx.fillText('⟳', cx, cy + 4);
     }
+  }
+  if (state.echo) {
+    ctx.fillStyle = '#6be8ff'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(ox + state.echo.x * tile, oy + state.echo.y * tile, Math.max(4.5, tile * 0.75), 0, 7); ctx.fill(); ctx.stroke();
   }
   ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#146b8a'; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.arc(ox + player.x * tile, oy + player.y * tile, Math.max(4.5, tile * 0.75), 0, 7); ctx.fill(); ctx.stroke();

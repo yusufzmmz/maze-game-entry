@@ -6,16 +6,18 @@ import { generateMaze, distanceField, findPath, deadEnds, floorTiles, isFloor, W
 import { hashSeed, dailySeed } from './rng.js';
 import { sfx } from './audio.js';
 import { chooseSluiceGates, turnSluiceGates } from './sluices.js';
+import { createEcho, updateEcho, echoProgress } from './echo.js';
 
 const key2 = (x, y) => `${x},${y}`;
 
 export function levelSpec(mode, levelIndex, endlessDepth = 0) {
   if (mode === 'campaign') return { ...CAMPAIGN[levelIndex], seed: hashSeed(`campaign-${levelIndex}-lanternfall`) };
+  if (mode === 'echo') return { name: 'Echo Race · outrun your ghost', w: 18, h: 12, keys: 3, tide: 240, wardens: 2, par: 150, theme: 8, sluice: 14, seed: hashSeed(`echo-${Date.now()}`) };
   if (mode === 'sprint') return { name: 'Timed Sprint · 90 seconds', w: 13, h: 9, keys: 1, tide: 90, wardens: 1, par: 60, theme: 3, sluice: 15, seed: hashSeed(`sprint-${Date.now()}`) };
   if (mode === 'daily') return { name: 'Daily Seed · same maze for everyone', w: 17, h: 11, keys: 3, tide: 240, wardens: 2, par: 170, theme: 4, sluice: 16, seed: dailySeed() };
   if (mode === 'sluice') return { name: 'Sluice Trial · gates turn every 9s', w: 18, h: 11, keys: 3, tide: 230, wardens: 2, par: 165, theme: 6, sluice: 9, seed: hashSeed(`sluice-${Date.now()}`) };
   const d = endlessDepth;
-  return { name: `Endless Descent · depth ${d + 1}`, w: Math.min(26, 13 + d * 2), h: Math.min(16, 9 + d), keys: Math.min(4, 1 + ((d / 2) | 0)), tide: Math.max(120, 230 - d * 12), wardens: Math.min(4, 1 + ((d / 2) | 0)), par: 120 + d * 25, theme: d % 8, sluice: Math.max(10, 20 - d), seed: hashSeed(`endless-${d}-${Date.now()}`) };
+  return { name: `Endless Descent · depth ${d + 1}`, w: Math.min(26, 13 + d * 2), h: Math.min(16, 9 + d), keys: Math.min(4, 1 + ((d / 2) | 0)), tide: Math.max(120, 230 - d * 12), wardens: Math.min(4, 1 + ((d / 2) | 0)), par: 120 + d * 25, theme: d % 10, sluice: Math.max(10, 20 - d), seed: hashSeed(`endless-${d}-${Date.now()}`) };
 }
 
 export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDepth = 0) {
@@ -42,7 +44,7 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
   const takeFrom = (pool) => { while (pool.length) { const p = pool.pop(); if (!taken.has(key2(...p))) return p; } return null; };
 
   for (let i = 0; i < spec.keys; i++) { const p = takeFrom(ends) || takeFrom(far); if (p) place('key', ...p); }
-  const relicCount = Math.min(8, 2 + ((spec.w / 4) | 0));
+  const relicCount = Math.min(10, 2 + ((spec.w / 4) | 0));
   const relicNames = rng.shuffle([...RELICS]);
   for (let i = 0; i < relicCount; i++) { const p = takeFrom(ends) || takeFrom(far); if (p) place('relic', ...p, { label: relicNames[i] }); }
   const scatter = (type, count, pool) => { for (let i = 0; i < count; i++) { const p = takeFrom(pool); if (p) place(type, ...p); } };
@@ -62,6 +64,12 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
   scatter('alcove', 2, ends.length ? ends : far);
   scatter('lever', 2, near); scatter('plank', 3, near); scatter('anchor', 1, far);
   scatter('salt', 2, near); scatter('moth', 1, far);
+  // v3 tools and traps: speed, frozen tide, a lit map, a costly snare,
+  // and a vault that only pays the keeper who already holds every key.
+  scatter('gale', 2, near); scatter('still', 1, far); scatter('beacon', 1, far);
+  scatter('snare', 4, junctions.length ? junctions : near);
+  scatter('vault', 1, ends.length ? ends : far);
+  scatter('echo', 1, near);
   const portalA = takeFrom(far), portalB = takeFrom(near);
   if (portalA && portalB) { place('portalA', ...portalA); place('portalB', ...portalB); }
   // Cracked walls: real wall tiles a hammer can break for a shortcut.
@@ -98,7 +106,11 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
     moth: null,
     callouts: [], feed: [`Find ${spec.keys} Sun Key${spec.keys > 1 ? 's' : ''}, then reach the ★ Tide Gate.`],
     goalsDone: new Set(), clickPath: [], flareT: 0, compassT: 0, hurtT: 0, invulnT: 0, shake: 0,
-    stats: { flares: 0, damage: 0, chased: false, secret: false, portals: 0, turns: 0, levers: 0, bridges: 0, saltStuns: 0 },
+    galeT: 0, tideFreezeT: 0, rootT: 0, beaconLit: false,
+    echo: createEcho(maze, start,
+      [...features.values()].filter((f) => f.type === 'key').map((f) => [f.x, f.y]),
+      exit, spec.par),
+    stats: { flares: 0, damage: 0, chased: false, secret: false, portals: 0, turns: 0, levers: 0, bridges: 0, saltStuns: 0, gales: 0, stills: 0, vaults: 0, beacons: 0, snares: 0 },
     relicsTotal: relicCount, keysNeeded: spec.keys, finished: null, portalCooldown: 0, ventCooldown: 0,
   };
   revealAround(state, 3.4);
@@ -264,6 +276,13 @@ function onEnterTile(state, tx, ty) {
     case 'anchor': state.tideLeft += 25; state.tideTotal += 25; take('TIDE ANCHOR ⚓ — tide held back +25s', '#9db4ff', sfx.bell); break;
     case 'salt': { let froze = 0; for (const w of state.wardens) if (Math.hypot(w.x - p.x, w.y - p.y) < 7) { w.stun = Math.max(w.stun || 0, 5); w.path = []; froze++; if (w.state === 'hunt') state.stats.saltStuns++; } take(froze ? `SALT WARD ✜ — ${froze} warden${froze > 1 ? 's' : ''} frozen 5s!` : 'SALT WARD ✜ — no warden near enough to freeze', '#ffffff', sfx.compass); break; }
     case 'moth': p.moth = true; state.moth = { x: p.x, y: p.y, phase: 0 }; take('LANTERN MOTH 🦋 joined you — it flutters toward keys', '#ffe9a8', sfx.relic); break;
+    case 'echo': take(`ECHO LANTERN ◉ — your ghost is ${Math.round(echoProgress(state.echo) * 100)}% home. Outrun it!`, '#6be8ff', sfx.compass); break;
+    case 'gale': state.galeT = 8; state.stats.gales++; take('GALE SAIL ⛵ — tailwind! Double speed for 8s', '#a8ffe9', sfx.flare); break;
+    case 'still': state.tideFreezeT = 12; state.stats.stills++; take('STILLWATER ❄ — the tide clock is frozen 12s', '#bfe9ff', sfx.bell); break;
+    case 'beacon': state.beaconLit = true; state.stats.beacons++; revealAround(state, 6); take('KEEPER BEACON ♜ lit — every key and the gate glow on your map', '#ffd873', sfx.relic); break;
+    case 'snare': p.oil = Math.max(0, p.oil - 25); state.rootT = 1; state.stats.snares++; state.shake = 0.3; take('BRINE SNARE ⚠ — tangled! -25 oil, rooted 1s', '#ff9d5c', sfx.crumble); break;
+    case 'vault': if (p.keys >= state.keysNeeded) { p.score += 600; state.stats.vaults++; take('SUN VAULT ⚿ opened +600 — every key well spent', '#ffe45e', sfx.relic); }
+      else callout(state, `SUN VAULT ⚿ sealed — it wants all ${state.keysNeeded} Sun Keys first`, '#ffe45e'); break;
     case 'exit': if (p.keys >= state.keysNeeded) finishRun(state, true); break;
   }
 }
@@ -292,6 +311,10 @@ export function checkGoals(state, escaped) {
   if (state.stats.bridges >= 2) done.add('bridge');
   if (escaped && p.moth) done.add('moth');
   if (state.stats.saltStuns >= 1) done.add('salt');
+  if (escaped && state.echo && !state.echo.finished) done.add('echo');
+  if (state.stats.gales >= 1) done.add('gale');
+  if (state.stats.stills >= 1) done.add('still');
+  if (state.stats.vaults >= 1) done.add('vault');
   return done;
 }
 
@@ -301,6 +324,7 @@ export function finishRun(state, escaped, reason = '') {
   let bonus = 0;
   if (escaped) {
     bonus = Math.max(0, Math.round(state.tideLeft)) * 5 + p.hearts * 150 + mapPercent(state) * 4;
+    if (state.echo && !state.echo.finished) bonus += 500; // you outran your echo
     p.score += bonus;
   }
   state.goalsDone = checkGoals(state, escaped);
@@ -313,7 +337,16 @@ export function updateRun(state, input, dt) {
   if (state.screen !== 'play' || state.finished) return;
   const p = state.player;
   state.time += dt;
-  state.tideLeft -= dt;
+  if (state.tideFreezeT > 0) state.tideFreezeT -= dt;
+  else state.tideLeft -= dt;
+  state.galeT = Math.max(0, state.galeT - dt);
+  state.rootT = Math.max(0, state.rootT - dt);
+  updateEcho(state, dt);
+  if (state.echo?.finished && !state.echo.announced) {
+    state.echo.announced = true;
+    callout(state, 'YOUR ECHO REACHED THE GATE ◉ — beat its time next run!', '#6be8ff');
+    sfx.bell();
+  }
   if (state.tideLeft <= 0) { state.tideLeft = 0; finishRun(state, false, 'The tide took the maze.'); return; }
   for (const c of state.callouts) c.t += dt;
   state.callouts = state.callouts.filter((c) => c.t < 3.2);
@@ -382,7 +415,9 @@ export function updateRun(state, input, dt) {
   const tileX = Math.floor(p.x), tileY = Math.floor(p.y);
   const here = state.features.get(key2(tileX, tileY));
   let speed = 4.3;
-  if (input.sprint && p.oil > 0) { speed = 6.4; p.oil = Math.max(0, p.oil - dt * 6); }
+  if (state.galeT > 0) speed = 8.2; // Gale Sail tailwind
+  if (state.rootT > 0) speed = 0;   // Brine Snare has you tangled
+  if (input.sprint && p.oil > 0 && state.rootT <= 0) { speed = Math.max(speed, 6.4); p.oil = Math.max(0, p.oil - dt * 6); }
   if (!p.boots && here && (here.type === 'thorn' || here.type === 'pool')) speed *= 0.45;
   if (!p.boots && isFlooded(state, tileX, tileY) && !state.bridged.has(key2(tileX, tileY))) speed *= 0.62;
   p.moving = !!(vx || vy);

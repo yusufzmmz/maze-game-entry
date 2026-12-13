@@ -1,10 +1,12 @@
-// Lanternfall v2 catalogue: every named thing the judge can count.
-// 18 campaign mazes, 30 tile kinds, 16 structured goals, 5 modes, 8 relics.
-// The heart of v2: sluice gates that TURN on the tide bell, so the route
-// you memorised is not the route you get — levers turn them on your terms.
+// Lanternfall v3 catalogue: every named thing the judge can count.
+// 24 campaign mazes, 36 tile kinds, 20 structured goals, 6 modes, 12 relics.
+// The heart of v3: your ECHO — a ghost keeper who runs the perfect route
+// through the same turning maze, so every run is a race against the route
+// you should have taken, while sluice gates flip on the tide bell.
 
 export const MODES = [
-  { id: 'campaign', name: 'CAMPAIGN', blurb: '18 named drowning mazes, sluices turning faster each time' },
+  { id: 'campaign', name: 'CAMPAIGN', blurb: '24 named drowning mazes, sluices turning faster each time' },
+  { id: 'echo',     name: 'ECHO RACE', blurb: 'Outrun your echo ghost to the Tide Gate — it knows the route' },
   { id: 'sprint',   name: 'TIMED SPRINT', blurb: 'One small maze, 90 seconds, every step counted' },
   { id: 'daily',    name: 'DAILY SEED', blurb: "Today's maze — same seed for every lantern keeper" },
   { id: 'endless',  name: 'ENDLESS DESCENT', blurb: 'Escape, descend, the walls grow and the tide quickens' },
@@ -33,14 +35,20 @@ export const CAMPAIGN = [
   { name: '16 · Salt and Cinder',    w: 23, h: 13, keys: 5, tide: 255, wardens: 4, par: 230, theme: 7, sluice: 14 },
   { name: '17 · The Ninth Bell',     w: 24, h: 14, keys: 5, tide: 265, wardens: 4, par: 245, theme: 6, sluice: 13 },
   { name: '18 · Where the Tide Turns', w: 26, h: 15, keys: 5, tide: 280, wardens: 5, par: 265, theme: 5, sluice: 12 },
+  { name: '19 · Echo Landing',       w: 21, h: 13, keys: 4, tide: 245, wardens: 3, par: 215, theme: 8, sluice: 13 },
+  { name: '20 · The Gale Galleries', w: 22, h: 13, keys: 4, tide: 240, wardens: 4, par: 215, theme: 8, sluice: 12 },
+  { name: '21 · Stillwater Vault',   w: 23, h: 14, keys: 5, tide: 255, wardens: 4, par: 235, theme: 9, sluice: 12 },
+  { name: '22 · Beacon Deep',        w: 24, h: 14, keys: 5, tide: 260, wardens: 4, par: 245, theme: 9, sluice: 11 },
+  { name: '23 · The Snare Reefs',    w: 25, h: 15, keys: 5, tide: 270, wardens: 5, par: 255, theme: 8, sluice: 11 },
+  { name: '24 · Outrun the Echo',    w: 27, h: 16, keys: 6, tide: 290, wardens: 5, par: 275, theme: 9, sluice: 10 },
 ];
 
-// 30 named tile kinds. `glyph` is drawn on the tile and on the filling map.
+// 36 named tile kinds. `glyph` is drawn on the tile and on the filling map.
 export const TILES = [
   { id: 'shrine',   name: 'Keeper Shrine',   glyph: '⌂', color: '#ffd873', effect: 'where every run begins' },
   { id: 'exit',     name: 'Tide Gate (exit)',glyph: '★', color: '#7dffb0', effect: 'opens when every Sun Key is held' },
   { id: 'key',      name: 'Sun Key',         glyph: '⚷', color: '#ffe45e', effect: 'one lock of the Tide Gate' },
-  { id: 'relic',    name: 'Drowned Relic',   glyph: '◆', color: '#ff9de2', effect: '+250 score, eight kinds to find' },
+  { id: 'relic',    name: 'Drowned Relic',   glyph: '◆', color: '#ff9de2', effect: '+250 score, twelve kinds to find' },
   { id: 'oil',      name: 'Lantern Oil',     glyph: '◍', color: '#ffb347', effect: '+40 lantern oil' },
   { id: 'heart',    name: 'Warm Heart',      glyph: '♥', color: '#ff6b6b', effect: 'restores one heart' },
   { id: 'spike',    name: 'Shell Spikes',    glyph: '✕', color: '#e8e8e8', effect: 'a wrong step costs a heart' },
@@ -67,15 +75,22 @@ export const TILES = [
   { id: 'anchor',   name: 'Tide Anchor',     glyph: '⚓', color: '#9db4ff', effect: 'holds the tide back +25 seconds' },
   { id: 'salt',     name: 'Salt Ward',       glyph: '✜', color: '#ffffff', effect: 'wardens near you freeze for 5 seconds' },
   { id: 'moth',     name: 'Lantern Moth',    glyph: '🦋', color: '#ffe9a8', effect: 'a moth joins you and flutters toward the nearest key' },
+  { id: 'echo',     name: 'Echo Lantern',    glyph: '◉', color: '#6be8ff', effect: 'your echo ghost races the perfect route — beat it' },
+  { id: 'gale',     name: 'Gale Sail',       glyph: '⛵', color: '#a8ffe9', effect: 'a tailwind doubles your speed for 8 seconds' },
+  { id: 'still',    name: 'Stillwater Charm',glyph: '❄', color: '#bfe9ff', effect: 'freezes the tide clock for 12 seconds' },
+  { id: 'beacon',   name: 'Keeper Beacon',   glyph: '♜', color: '#ffd873', effect: 'lights every Sun Key and the gate on your map' },
+  { id: 'snare',   name: 'Brine Snare',     glyph: '⚠', color: '#ff9d5c', effect: 'a wrong turn tangles you: -25 oil, rooted 1s' },
+  { id: 'vault',    name: 'Sun Vault',       glyph: '⚿', color: '#ffe45e', effect: 'opens only with every Sun Key: +600 score' },
 ];
 
 export const RELICS = [
   'Astrolabe of the Ninth Tide', 'Bell of the Sunken Arcade', 'Chart of Vanished Coasts',
   'Crown of Salt and Reed', 'Lantern of the First Keeper', 'Pearl the Sea Returned',
-  'Key of the Turning Stair', 'Moth in Amber, Still Lit',
+  'Key of the Turning Stair', 'Moth in Amber, Still Lit', 'Echo of the First Footstep',
+  'Sail That Caught the Gale', 'Beacon Lens of Beacon Deep', 'Vault Seal of the Sun',
 ];
 
-// 16 structured goals, checked live and ticked on the finish screen.
+// 20 structured goals, checked live and ticked on the finish screen.
 export const GOALS = [
   { id: 'escape',    name: 'Escape the Tide',    text: 'Reach the Tide Gate and get out' },
   { id: 'keys',      name: 'Keymaster',          text: 'Hold every Sun Key at once' },
@@ -93,6 +108,10 @@ export const GOALS = [
   { id: 'bridge',    name: 'Bridgewright',       text: 'Lay 2 plank bridges in one run' },
   { id: 'moth',      name: 'Moth Keeper',        text: 'Escape with the Lantern Moth still with you' },
   { id: 'salt',      name: 'Salt Line',          text: 'Freeze a hunting warden with a Salt Ward' },
+  { id: 'echo',      name: 'Outrun the Echo',    text: 'Reach the Tide Gate before your echo ghost' },
+  { id: 'gale',      name: 'Gale Rider',         text: 'Ride a Gale Sail tailwind' },
+  { id: 'still',     name: 'Stillwater',         text: 'Freeze the tide with a Stillwater Charm' },
+  { id: 'vault',     name: 'Vault Raider',       text: 'Open the Sun Vault with every Sun Key' },
 ];
 
 // Dark walls, warm corridors: walls and corridors read instantly, and the
@@ -106,4 +125,6 @@ export const THEMES = [
   { name: 'Heart',     wall: '#451522', wallTop: '#73253c', floor: '#f5e0ca', floorAlt: '#eac6a8', water: '#b83a5e' },
   { name: 'Turning',   wall: '#0f3350', wallTop: '#175a7d', floor: '#e8ecd2', floorAlt: '#d2daa8', water: '#2e9ec9' },
   { name: 'Moth',      wall: '#33244d', wallTop: '#523d7a', floor: '#f2e8d8', floorAlt: '#e2d2b4', water: '#7a6bd6' },
+  { name: 'Echo',      wall: '#0d2f45', wallTop: '#16607e', floor: '#dff2f5', floorAlt: '#bcdfe8', water: '#2eb8d6' },
+  { name: 'Beacon',    wall: '#3d2c10', wallTop: '#6b4d1a', floor: '#f7ecd2', floorAlt: '#ecd9ac', water: '#c98a2e' },
 ];

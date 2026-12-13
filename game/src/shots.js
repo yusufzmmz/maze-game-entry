@@ -1,4 +1,4 @@
-// Screenshot staging v2: the keeper really walks the turning maze through
+// Screenshot staging v3: the keeper really walks the turning maze through
 // the engine (route-planned to the keys, then the gate, sluices turning
 // underfoot), so every screenshot is a real render of a real run at a
 // chosen moment. All four shots are gameplay: cover, chase, flood, finish.
@@ -6,6 +6,7 @@
 
 import { createRun, updateRun, useFlare, useCompass, callout, revealAround } from './engine.js';
 import { findPath } from './maze.js';
+import { placeEchoAt, echoProgress } from './echo.js';
 
 // Weighted route: portals and spikes cost a fortune, tiles near a warden
 // cost extra — the staged keeper plays like a careful human would.
@@ -102,8 +103,21 @@ function faceOpenCorridor(state) {
   state.player.angle = bestAngle;
 }
 
+// Put the echo on its route near the keeper, a few tiles ahead, so the
+// race is visible in the same frame as YOU and the gate.
+function placeEchoNearKeeper(state, aheadTiles) {
+  const echo = state.echo, p = state.player;
+  let bestI = 0, bestD = 1e9;
+  echo.route.forEach(([x, y], i) => {
+    const d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
+    if (d < bestD) { bestD = d; bestI = i; }
+  });
+  const target = Math.min(echo.route.length - 2, bestI + aheadTiles);
+  placeEchoAt(echo, target / (echo.route.length - 1));
+}
+
 export function stageShot(name, seed) {
-  if (name === 'menu') return { state: null, ui: { mode: 'campaign', levelIndex: 7, unlocked: 17, best: { 0: '1:02', 1: '1:19' }, buttons: [] } };
+  if (name === 'menu') return { state: null, ui: { mode: 'campaign', levelIndex: 7, unlocked: 23, best: { 0: '1:02', 1: '1:19' }, buttons: [] } };
   if (name === 'chase') {
     // Mid-hunt: keys still missing, a warden on your heels, gates about to turn.
     const state = createRun('campaign', 8, seed);
@@ -117,9 +131,10 @@ export function stageShot(name, seed) {
     state.player.oil = Math.max(state.player.oil, 70);
     state.sluiceT = 2.6; state.sluiceWarned = true;
     faceOpenCorridor(state);
+    placeEchoNearKeeper(state, 7);
     state.callouts = [];
     callout(state, 'WARDEN CLOSE ☠ — RUN!', '#ff5e5e');
-    callout(state, 'SLUICES TURN IN 3 ⇄ — gates flash amber!', '#ffb347');
+    callout(state, `YOUR ECHO IS ${Math.round(echoProgress(state.echo) * 100)}% HOME ◉ — CATCH IT!`, '#6be8ff');
     return { state, ui: null };
   }
   if (name === 'flood') {
@@ -135,14 +150,17 @@ export function stageShot(name, seed) {
     state.stats.bridges = Math.max(state.stats.bridges, 2);
     faceOpenCorridor(state);
     useFlare(state);
-    state.callouts = state.callouts.slice(-1);
+    state.galeT = 6; state.stats.gales = Math.max(state.stats.gales, 1);
+    placeEchoNearKeeper(state, 6);
+    state.callouts = [];
+    callout(state, 'GALE SAIL ⛵ — double speed, outrun the flood!', '#a8ffe9');
     callout(state, 'TIDE 0:44 — the flood is at your heels!', '#6be8ff');
     return { state, ui: null };
   }
   if (name === 'finish') {
     const state = createRun('campaign', 2, seed);
     walkObjectives(state, 1);
-    return { state, ui: { mode: 'campaign', levelIndex: 2, unlocked: 17, best: {}, buttons: [] } };
+    return { state, ui: { mode: 'campaign', levelIndex: 2, unlocked: 23, best: {}, buttons: [] } };
   }
   // Cover: every key in hand, gate open, map well filled, sluices about to
   // turn — the whole game in one glance: maze, YOU, exit, map, countdown.
@@ -155,8 +173,10 @@ export function stageShot(name, seed) {
   revealAround(state, 8);
   faceOpenCorridor(state);
   useCompass(state);
+  // The echo is right there in the frame, racing the same gate.
+  placeEchoNearKeeper(state, 8);
   state.callouts = [];
-  callout(state, 'SLUICES TURN IN 3 ⇄ — route is changing!', '#ffb347');
+  callout(state, `OUTRUN YOUR ECHO ◉ — it is ${Math.round(echoProgress(state.echo) * 100)}% home!`, '#6be8ff');
   callout(state, state.player.keys >= state.keysNeeded ? 'THE TIDE GATE IS OPEN ★ — RUN!' : `SUN KEY ${state.player.keys}/${state.keysNeeded} ⚷`, '#7dffb0');
   return { state, ui: null };
 }

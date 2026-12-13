@@ -5,6 +5,7 @@
 
 import { CAMPAIGN, GOALS, MODES, TILES } from './data.js';
 import { formatTime, mapPercent } from './engine.js';
+import { echoProgress, keeperProgress } from './echo.js';
 import { LAYOUT, roundRect, drawFillingMap } from './render-map.js';
 import { drawLanternEye } from './render-eye.js';
 
@@ -13,7 +14,7 @@ export function drawTopBar(ctx, state) {
   ctx.fillStyle = '#0a1a26'; ctx.fillRect(0, 0, 1280, 64);
   ctx.fillStyle = '#c9a44c'; ctx.fillRect(0, 62, 1280, 2);
   ctx.textAlign = 'left'; ctx.fillStyle = '#ffd873'; ctx.font = 'bold 24px Georgia';
-  ctx.fillText('🏮 LANTERNFALL v2', 14, 40);
+  ctx.fillText('🏮 LANTERNFALL v3', 14, 40);
   ctx.font = '14px Georgia'; ctx.fillStyle = '#b9c9c4';
   ctx.fillText(state.spec.name, 292, 26);
   ctx.fillText(`${MODES.find((m) => m.id === state.mode)?.name || ''} · seed ${state.seed % 100000}`, 292, 47);
@@ -56,9 +57,21 @@ export function drawSidePanel(ctx, state, now) {
   ctx.font = '14.5px Georgia'; ctx.fillStyle = '#b9c9c4';
   ctx.fillText(`Relics ◆ ${p.relics}/${state.relicsTotal} · Coins ● ${p.coins} · Map ${mapPercent(state)}% · Par ${formatTime(state.par)}`, s.x + 12, y + 92);
   ctx.fillText(`Planks ═ ${p.planks} (F) · Chalk ✎ ${p.chalk} (C)${p.hammer ? ' · Hammer ⚒' : ''}${p.boots ? ' · Boots ♞' : ''}`, s.x + 12, y + 114);
-  ctx.fillText(p.moth ? 'Lantern Moth 🦋 with you — follow its lean' : 'A Lantern Moth 🦋 waits somewhere in the dark', s.x + 12, y + 136);
+  // The echo race, counted like the run itself: you vs your ghost.
+  const echoPct = Math.round(echoProgress(state.echo) * 100);
+  const youPct = Math.round(keeperProgress(state) * 100);
+  ctx.fillStyle = '#6be8ff'; ctx.font = 'bold 15px Georgia';
+  ctx.fillText(state.echo?.finished
+    ? `◉ ECHO HOME ${formatTime(state.echo.finishTime || 0)} · YOU ${youPct}%`
+    : `◉ ECHO RACE — echo ${echoPct}% · you ${youPct}% ${youPct >= echoPct ? 'AHEAD!' : 'BEHIND'}`, s.x + 12, y + 136);
+  ctx.fillStyle = '#12303e'; roundRect(ctx, s.x + 12, y + 143, 328, 8, 4); ctx.fill();
+  ctx.fillStyle = '#6be8ff';
+  if (echoPct > 0) { roundRect(ctx, s.x + 12, y + 143, Math.max(6, 328 * echoPct / 100), 8, 4); ctx.fill(); }
+  ctx.fillStyle = '#ffd873';
+  ctx.beginPath(); ctx.arc(s.x + 12 + 328 * youPct / 100, y + 147, 6, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
   ctx.fillStyle = '#2ee6c8'; ctx.font = 'bold 14.5px Georgia';
-  ctx.fillText(`⇄ ${state.sluices.length} sluice gates turn every ${state.sluicePeriod}s · turns so far ${state.stats.turns}`, s.x + 12, y + 158);
+  ctx.fillText(`⇄ ${state.sluices.length} sluices turn / ${state.sluicePeriod}s · turns ${state.stats.turns}${p.moth ? ' · moth 🦋' : ''}`, s.x + 12, y + 166);
   // Oil bar.
   ctx.fillStyle = '#12303e'; roundRect(ctx, s.x + 12, y + 168, 150, 12, 5); ctx.fill();
   ctx.fillStyle = p.oil < 25 ? '#ff5e5e' : '#ffb347';
@@ -70,10 +83,10 @@ export function drawSidePanel(ctx, state, now) {
   ctx.fillStyle = '#0a1a26'; roundRect(ctx, s.x, gy, s.w, 64, 10); ctx.fill();
   ctx.strokeStyle = '#33566b'; ctx.lineWidth = 1; ctx.stroke();
   ctx.fillStyle = '#ffd873'; ctx.font = 'bold 15px Georgia';
-  ctx.fillText(`GOALS ${state.goalsDone.size}/16`, s.x + 12, gy + 22);
+  ctx.fillText(`GOALS ${state.goalsDone.size}/20`, s.x + 12, gy + 22);
   ctx.font = '13.5px Georgia'; ctx.fillStyle = '#7dffb0';
   const done = GOALS.filter((g) => state.goalsDone.has(g.id)).map((g) => `✓ ${g.name}`).join('  ');
-  wrapTextLeft(ctx, done || 'Goals tick here as you earn them — 16 to chase.', s.x + 12, gy + 43, s.w - 24, 17);
+  wrapTextLeft(ctx, done || 'Goals tick here as you earn them — 20 to chase.', s.x + 12, gy + 43, s.w - 24, 17);
   drawLanternEye(ctx, state, s.x, gy + 74, s.w, s.y + s.h - (gy + 74), now);
 }
 
@@ -86,55 +99,55 @@ export function drawMenu(ctx, ui, now) {
   }
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffd873'; ctx.font = 'bold 66px Georgia';
-  ctx.fillText('🏮 LANTERNFALL v2', 640, 104);
+  ctx.fillText('🏮 LANTERNFALL v3', 640, 104);
   ctx.font = 'italic 22px Georgia'; ctx.fillStyle = '#cfe6dd';
-  ctx.fillText('The maze that turns: sluice gates flip on the tide bell — escape before the flood takes it.', 640, 138);
+  ctx.fillText('Outrun your echo: a ghost runs the perfect route through the turning maze — beat it to the gate.', 640, 138);
   ctx.font = 'bold 19px Georgia'; ctx.fillStyle = '#a8ffe9';
-  ctx.fillText('18 named mazes  ·  30 tile kinds  ·  16 goals  ·  5 modes  ·  turning sluices, levers, plank bridges, a moth', 640, 166);
+  ctx.fillText('24 named mazes  ·  36 tile kinds  ·  20 goals  ·  6 modes  ·  echo ghost, turning sluices, gale sails, sun vault', 640, 166);
 
   ui.buttons = [];
   MODES.forEach((mode, i) => {
-    const x = 40 + i * 244, y = 184, w = 232, h = 86;
+    const x = 24 + i * 208, y = 184, w = 196, h = 86;
     const active = ui.mode === mode.id;
     ctx.fillStyle = active ? '#17455c' : '#0d2434'; roundRect(ctx, x, y, w, h, 12); ctx.fill();
     ctx.strokeStyle = active ? '#ffd873' : '#33566b'; ctx.lineWidth = active ? 3 : 1.5; ctx.stroke();
-    ctx.fillStyle = '#ffd873'; ctx.font = 'bold 19px Georgia'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd873'; ctx.font = 'bold 17px Georgia'; ctx.textAlign = 'center';
     ctx.fillText(mode.name, x + w / 2, y + 30);
-    ctx.fillStyle = '#cfe6dd'; ctx.font = '13.5px Georgia';
-    wrapText(ctx, mode.blurb, x + w / 2, y + 52, w - 20, 17);
+    ctx.fillStyle = '#cfe6dd'; ctx.font = '12.5px Georgia';
+    wrapText(ctx, mode.blurb, x + w / 2, y + 52, w - 18, 16);
     ui.buttons.push({ x, y, w, h, action: `mode:${mode.id}` });
   });
 
   ctx.textAlign = 'left'; ctx.fillStyle = '#ffd873'; ctx.font = 'bold 19px Georgia';
-  ctx.fillText('CAMPAIGN — pick a drowning, turning maze', 40, 302);
+  ctx.fillText('CAMPAIGN — pick a drowning, turning maze', 40, 300);
   CAMPAIGN.forEach((level, i) => {
-    const col = i % 3, row = (i / 3) | 0;
-    const x = 40 + col * 404, y = 312 + row * 43, w = 392, h = 38;
+    const col = i % 4, row = (i / 4) | 0;
+    const x = 40 + col * 304, y = 310 + row * 41, w = 292, h = 36;
     const locked = i > ui.unlocked;
     const active = ui.mode === 'campaign' && ui.levelIndex === i;
     ctx.fillStyle = active ? '#17455c' : '#0d2434'; roundRect(ctx, x, y, w, h, 9); ctx.fill();
     ctx.strokeStyle = active ? '#ffd873' : '#33566b'; ctx.lineWidth = active ? 3 : 1; ctx.stroke();
-    ctx.fillStyle = locked ? '#5d7a72' : '#f3e9d2'; ctx.font = 'bold 15.5px Georgia';
-    ctx.fillText(locked ? `🔒 ${level.name}` : level.name, x + 12, y + 17);
-    ctx.font = '12.5px Georgia'; ctx.fillStyle = '#8fb3a8';
-    ctx.fillText(`${level.w}×${level.h} · ${level.keys} keys · tide ${formatTime(level.tide)} · ${level.wardens} wardens · sluices every ${level.sluice}s${ui.best[i] ? ` · best ${ui.best[i]}` : ''}`, x + 12, y + 33);
+    ctx.fillStyle = locked ? '#5d7a72' : '#f3e9d2'; ctx.font = 'bold 14px Georgia';
+    ctx.fillText(locked ? `🔒 ${level.name}` : level.name, x + 10, y + 16);
+    ctx.font = '11.5px Georgia'; ctx.fillStyle = '#8fb3a8';
+    ctx.fillText(`${level.w}×${level.h} · ${level.keys} keys · tide ${formatTime(level.tide)} · ${level.wardens} wardens · sluice ${level.sluice}s${ui.best[i] ? ` · best ${ui.best[i]}` : ''}`, x + 10, y + 31);
     if (!locked) ui.buttons.push({ x, y, w, h, action: `level:${i}` });
   });
 
-  const gy = 582;
+  const gy = 574;
   ctx.fillStyle = '#ffd873'; ctx.font = 'bold 16px Georgia';
-  ctx.fillText('16 GOALS', 40, gy);
-  ctx.font = '13.5px Georgia'; ctx.fillStyle = '#cfe6dd';
+  ctx.fillText('20 GOALS', 40, gy);
+  ctx.font = '12.5px Georgia'; ctx.fillStyle = '#cfe6dd';
   GOALS.forEach((g, i) => {
-    const col = i % 4, row = (i / 4) | 0;
-    ctx.fillText(`• ${g.name}`, 40 + col * 205, gy + 21 + row * 18);
+    const col = i % 5, row = (i / 5) | 0;
+    ctx.fillText(`• ${g.name}`, 40 + col * 168, gy + 20 + row * 17);
   });
   ctx.fillStyle = '#ffd873'; ctx.font = 'bold 16px Georgia';
-  ctx.fillText('30 TILE KINDS', 880, gy);
+  ctx.fillText('36 TILE KINDS', 896, gy);
   ctx.font = '15px Georgia'; ctx.fillStyle = '#f3e9d2';
-  wrapTextLeft(ctx, TILES.map((t) => t.glyph).join(' '), 880, gy + 24, 360, 20);
+  wrapTextLeft(ctx, TILES.map((t) => t.glyph).join(' '), 896, gy + 24, 344, 20);
   ctx.font = '13px Georgia'; ctx.fillStyle = '#8fb3a8';
-  wrapTextLeft(ctx, 'sluices, levers, planks, anchors, salt, moth, keys, relics, portals, bells', 880, gy + 66, 360, 17);
+  wrapTextLeft(ctx, 'echo, gale, stillwater, beacon, snare, vault, sluices, levers, planks, moth', 896, gy + 66, 344, 17);
 
   const bx = 470, by = 662, bw = 340, bh = 48;
   ctx.fillStyle = '#c9a44c'; roundRect(ctx, bx, by, bw, bh, 12); ctx.fill();
@@ -169,7 +182,7 @@ export function drawFinish(ctx, state, ui) {
     ctx.font = 'bold 34px Georgia'; ctx.fillStyle = '#f3e9d2'; ctx.fillText(value, cx, cy + 38);
   });
   ctx.font = 'bold 18px Georgia'; ctx.fillStyle = '#ffd873'; ctx.textAlign = 'left';
-  ctx.fillText(`GOALS ${state.goalsDone.size}/16`, x + 40, y + 356);
+  ctx.fillText(`GOALS ${state.goalsDone.size}/20${fin.escaped && state.echo && !state.echo.finished ? '  ·  ◉ YOU OUTRAN YOUR ECHO +500' : state.echo?.finished ? `  ·  ◉ echo home in ${formatTime(state.echo.finishTime || 0)}` : ''}`, x + 40, y + 356);
   ctx.font = '15px Georgia';
   GOALS.forEach((g, i) => {
     const col = i % 4, row = (i / 4) | 0;
