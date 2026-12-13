@@ -1,10 +1,11 @@
-// Top-down rendering v3: a big maze you can see at a glance — dark walls,
+// Top-down rendering v4: a big maze you can see at a glance — dark walls,
 // warm corridors, a keeper you cannot lose, sluice gates flashing amber
 // before they turn, and the map that fills gold as you explore.
 
 import { TILES, THEMES, WARDENS } from './data.js';
 import { WALL } from './maze.js';
 import { isFlooded, mapPercent } from './engine.js';
+import { drawRouteRibbon } from './route-ribbon.js';
 
 export const LAYOUT = {
   top: { x: 0, y: 0, w: 1280, h: 64 },
@@ -94,6 +95,9 @@ export function drawMaze(ctx, state, now) {
     ctx.fillStyle = '#0b3d33';
   }
 
+  // The gold route ribbon: the live way out, threaded through the maze.
+  drawRouteRibbon(ctx, state, tile, ox, oy, now);
+
   // Features: glyphs once explored; the exit star always beckons.
   for (const f of state.features.values()) {
     if (f.type === 'sluice' || f.type === 'cracked') continue;
@@ -105,15 +109,24 @@ export function drawMaze(ctx, state, now) {
     const pulse = 1 + Math.sin(now / 280 + f.x) * 0.12;
     if (f.type === 'exit') {
       const open = player.keys >= state.keysNeeded;
+      // Beacon pillar: a column of light so the way out reads at a glance.
+      const beam = ctx.createLinearGradient(cx, cy - tile * 4.2, cx, cy);
+      beam.addColorStop(0, 'rgba(125,255,176,0)');
+      beam.addColorStop(1, open ? 'rgba(125,255,176,0.5)' : 'rgba(255,201,60,0.45)');
+      ctx.fillStyle = beam;
+      ctx.fillRect(cx - tile * 0.34, cy - tile * 4.2, tile * 0.68, tile * 4.2);
+      ctx.strokeStyle = open ? 'rgba(125,255,176,0.8)' : 'rgba(255,201,60,0.8)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(cx, cy, tile * (1.05 + Math.sin(now / 300) * 0.12), 0, 7); ctx.stroke();
       ctx.fillStyle = open ? 'rgba(46,204,113,0.92)' : 'rgba(255,201,60,0.9)';
       ctx.beginPath(); ctx.arc(cx, cy, tile * 0.72 * pulse, 0, 7); ctx.fill();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
       drawGlyph(ctx, '★', cx, cy, tile * 1.7, open ? '#063d1e' : '#5e4300');
-      ctx.font = `bold ${Math.max(13, tile * 0.58)}px Georgia`; ctx.textAlign = 'center';
+      ctx.font = `bold ${Math.max(15, tile * 0.66)}px Georgia`; ctx.textAlign = 'center';
       ctx.fillStyle = '#eafff1'; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 4;
-      const label = open ? 'EXIT OPEN ★' : `EXIT ${player.keys}/${state.keysNeeded} ⚷`;
+      const label = open ? 'WAY OUT ★ OPEN' : `WAY OUT ★ ${player.keys}/${state.keysNeeded} ⚷`;
       ctx.strokeText(label, cx, cy - tile * 0.95); ctx.fillText(label, cx, cy - tile * 0.95);
-    } else if (['key', 'relic', 'lever', 'moth', 'anchor', 'gale', 'still', 'beacon', 'vault', 'echo', 'snare'].includes(f.type)) {
+    } else if (['key', 'relic', 'lever', 'moth', 'anchor', 'gale', 'still', 'beacon', 'vault', 'echo', 'snare', 'decoy', 'chart', 'ember', 'echobell', 'rope', 'northstar'].includes(f.type)) {
       ctx.fillStyle = f.type === 'lever' ? 'rgba(6,60,52,0.85)' : 'rgba(20,16,4,0.6)';
       ctx.beginPath(); ctx.arc(cx, cy, tile * 0.5 * pulse, 0, 7); ctx.fill();
       ctx.strokeStyle = def.color; ctx.lineWidth = 1.8; ctx.stroke();
@@ -126,6 +139,22 @@ export function drawMaze(ctx, state, now) {
     } else {
       drawGlyph(ctx, def.glyph, cx, cy, tile * 0.95, def.color);
     }
+  }
+
+  // The decoy lantern: a false keeper the wardens are hunting instead.
+  if (state.decoy) {
+    const dx2 = ox + state.decoy.x * tile, dy2 = oy + state.decoy.y * tile;
+    const pulse = 1 + Math.sin(now / 160) * 0.18;
+    ctx.fillStyle = 'rgba(255,179,71,0.35)';
+    ctx.beginPath(); ctx.arc(dx2, dy2, tile * 0.95 * pulse, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffb347';
+    ctx.beginPath(); ctx.arc(dx2, dy2, tile * 0.48, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+    drawGlyph(ctx, '♨', dx2, dy2, tile * 1.0, '#5e3200');
+    ctx.font = `bold ${Math.max(12, tile * 0.52)}px Georgia`; ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffcf87'; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 4;
+    const dlabel = `DECOY ♨ ${Math.ceil(state.decoy.t)}s`;
+    ctx.strokeText(dlabel, dx2, dy2 - tile * 0.82); ctx.fillText(dlabel, dx2, dy2 - tile * 0.82);
   }
 
   // Wardens: big, red, labelled — a dead end you can feel coming.
@@ -299,8 +328,8 @@ export function drawFillingMap(ctx, state, x, y, w, h) {
   ctx.strokeStyle = '#c9a44c'; ctx.lineWidth = 1.5; ctx.stroke();
   ctx.fillStyle = '#ffd873'; ctx.font = 'bold 16px Georgia'; ctx.textAlign = 'left';
   ctx.fillText(`MAP THAT FILLS — ${mapPercent(state)}%`, x + 12, y + 23);
-  ctx.fillStyle = '#b9c9c4'; ctx.font = '12px Georgia'; ctx.textAlign = 'right';
-  ctx.fillText('● you ◉ echo ★ exit ⇄ sluice', x + w - 10, y + 23);
+  ctx.fillStyle = '#b9c9c4'; ctx.font = '11px Georgia'; ctx.textAlign = 'right';
+  ctx.fillText('● you ◉ echo ★ out ✦ ribbon', x + w - 10, y + 23);
   const tile = Math.min((w - 20) / maze.tw, (h - 42) / maze.th);
   const ox = x + (w - tile * maze.tw) / 2, oy = y + 32 + (h - 42 - tile * maze.th) / 2;
   for (let ty = 0; ty < maze.th; ty++) for (let tx = 0; tx < maze.tw; tx++) {
@@ -308,6 +337,30 @@ export function drawFillingMap(ctx, state, x, y, w, h) {
     if (maze.grid[i] === WALL) ctx.fillStyle = seen ? '#3d6b7d' : '#132936';
     else ctx.fillStyle = seen ? '#e8c96a' : '#0e2231';
     ctx.fillRect(ox + tx * tile, oy + ty * tile, tile + 0.4, tile + 0.4);
+  }
+  // Tide Chart ring: tiles that flood next, charted in cyan.
+  if (state.chartT > 0 && state.maxExitDist > 0) {
+    const floodFrac = 1 - Math.max(0, state.tideLeft) / Math.max(1, state.tideTotal);
+    ctx.fillStyle = 'rgba(107,232,255,0.75)';
+    for (let ty = 0; ty < maze.th; ty++) for (let tx = 0; tx < maze.tw; tx++) {
+      const d = state.distExit[ty * maze.tw + tx];
+      if (d < 0) continue;
+      const ratio = d / state.maxExitDist;
+      if (ratio >= floodFrac * 0.85 && ratio < (floodFrac + 0.14) * 0.85) {
+        ctx.fillRect(ox + tx * tile, oy + ty * tile, tile + 0.4, tile + 0.4);
+      }
+    }
+  }
+  // The route ribbon on the filling map: gold thread to the way out.
+  if (state.ribbon?.path?.length > 1) {
+    ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = Math.max(2, tile * 0.55);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    state.ribbon.path.forEach(([rx, ry], i) => {
+      const cx = ox + (rx + 0.5) * tile, cy = oy + (ry + 0.5) * tile;
+      if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    });
+    ctx.stroke();
   }
   for (const f of state.features.values()) {
     const cx = ox + (f.x + 0.5) * tile, cy = oy + (f.y + 0.5) * tile;

@@ -7,6 +7,8 @@ import { hashSeed, dailySeed } from './rng.js';
 import { sfx } from './audio.js';
 import { chooseSluiceGates, turnSluiceGates } from './sluices.js';
 import { createEcho, updateEcho, echoProgress } from './echo.js';
+import { computeRouteHome, refreshRibbon } from './route-ribbon.js';
+import { settleGambit, gambitBanner } from './gambit.js';
 
 const key2 = (x, y) => `${x},${y}`;
 
@@ -16,8 +18,9 @@ export function levelSpec(mode, levelIndex, endlessDepth = 0) {
   if (mode === 'sprint') return { name: 'Timed Sprint · 90 seconds', w: 13, h: 9, keys: 1, tide: 90, wardens: 1, par: 60, theme: 3, sluice: 15, seed: hashSeed(`sprint-${Date.now()}`) };
   if (mode === 'daily') return { name: 'Daily Seed · same maze for everyone', w: 17, h: 11, keys: 3, tide: 240, wardens: 2, par: 170, theme: 4, sluice: 16, seed: dailySeed() };
   if (mode === 'sluice') return { name: 'Sluice Trial · gates turn every 9s', w: 18, h: 11, keys: 3, tide: 230, wardens: 2, par: 165, theme: 6, sluice: 9, seed: hashSeed(`sluice-${Date.now()}`) };
+  if (mode === 'gambit') return { name: 'Gambit Run · 1,000 wagered on your echo', w: 19, h: 12, keys: 3, tide: 240, wardens: 3, par: 160, theme: 11, sluice: 12, seed: hashSeed(`gambit-${Date.now()}`) };
   const d = endlessDepth;
-  return { name: `Endless Descent · depth ${d + 1}`, w: Math.min(26, 13 + d * 2), h: Math.min(16, 9 + d), keys: Math.min(4, 1 + ((d / 2) | 0)), tide: Math.max(120, 230 - d * 12), wardens: Math.min(4, 1 + ((d / 2) | 0)), par: 120 + d * 25, theme: d % 10, sluice: Math.max(10, 20 - d), seed: hashSeed(`endless-${d}-${Date.now()}`) };
+  return { name: `Endless Descent · depth ${d + 1}`, w: Math.min(26, 13 + d * 2), h: Math.min(16, 9 + d), keys: Math.min(4, 1 + ((d / 2) | 0)), tide: Math.max(120, 230 - d * 12), wardens: Math.min(4, 1 + ((d / 2) | 0)), par: 120 + d * 25, theme: d % 12, sluice: Math.max(10, 20 - d), seed: hashSeed(`endless-${d}-${Date.now()}`) };
 }
 
 export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDepth = 0) {
@@ -70,6 +73,10 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
   scatter('snare', 4, junctions.length ? junctions : near);
   scatter('vault', 1, ends.length ? ends : far);
   scatter('echo', 1, near);
+  // v4 tools: a decoy to fool wardens, a chart of the next flood, embers,
+  // a bell that slows the echo, a rope, and the North Star.
+  scatter('decoy', 2, near); scatter('chart', 1, far); scatter('ember', 2, near);
+  scatter('echobell', 1, far); scatter('rope', 2, near); scatter('northstar', 1, far);
   const portalA = takeFrom(far), portalB = takeFrom(near);
   if (portalA && portalB) { place('portalA', ...portalA); place('portalB', ...portalB); }
   // Cracked walls: real wall tiles a hammer can break for a shortcut.
@@ -96,7 +103,7 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
   const state = {
     screen: 'play', mode, levelIndex, endlessDepth, spec, maze, features, exit, start,
     themeIndex: spec.theme, seed: spec.seed, shortest,
-    player: { x: start[0] + 0.5, y: start[1] + 0.5, angle: 0, hearts: 3, oil: 100, keys: 0, relics: 0, coins: 0, chalk: 3, planks: 1, hammer: false, boots: false, moth: false, score: 0, moving: false, stepPhase: 0 },
+    player: { x: start[0] + 0.5, y: start[1] + 0.5, angle: 0, hearts: 3, oil: 100, keys: 0, relics: 0, coins: 0, chalk: 3, planks: 1, ropes: 0, hammer: false, boots: false, moth: false, score: 0, moving: false, stepPhase: 0 },
     wardens, checkpoint: [...start],
     explored: new Uint8Array(maze.tw * maze.th), floorCount: floors.length, exploredCount: 0,
     visited: new Map(), time: 0, steps: 0, backtracks: 0, lastTile: key2(...start),
@@ -107,13 +114,17 @@ export function createRun(mode, levelIndex = 0, seedOverride = null, endlessDept
     callouts: [], feed: [`Find ${spec.keys} Sun Key${spec.keys > 1 ? 's' : ''}, then reach the ★ Tide Gate.`],
     goalsDone: new Set(), clickPath: [], flareT: 0, compassT: 0, hurtT: 0, invulnT: 0, shake: 0,
     galeT: 0, tideFreezeT: 0, rootT: 0, beaconLit: false,
+    decoy: null, chartT: 0, emberT: 0, echoSlowT: 0, northStar: false, trail: [], ribbon: null,
     echo: createEcho(maze, start,
       [...features.values()].filter((f) => f.type === 'key').map((f) => [f.x, f.y]),
       exit, spec.par),
-    stats: { flares: 0, damage: 0, chased: false, secret: false, portals: 0, turns: 0, levers: 0, bridges: 0, saltStuns: 0, gales: 0, stills: 0, vaults: 0, beacons: 0, snares: 0 },
+    stats: { flares: 0, damage: 0, chased: false, secret: false, portals: 0, turns: 0, levers: 0, bridges: 0, saltStuns: 0, gales: 0, stills: 0, vaults: 0, beacons: 0, snares: 0, decoys: 0, decoyFools: 0, charts: 0, embers: 0, echoBells: 0, ropesUsed: 0, ribbonFollowed: 0, ribbonStrayed: 0, snifferHunted: false, gambitWon: false },
     relicsTotal: relicCount, keysNeeded: spec.keys, finished: null, portalCooldown: 0, ventCooldown: 0,
   };
   revealAround(state, 3.4);
+  state.ribbon = computeRouteHome(state);
+  const banner = gambitBanner(state);
+  if (banner) state.feed.unshift(banner);
   return state;
 }
 
@@ -208,6 +219,8 @@ export function turnSluicesNow(state, byLever = false) {
     : `SLUICES TURN ⇄ ${turned} gates flipped — the route just changed!`, '#2ee6c8');
   sfx.sluice();
   revealAround(state, 4.2);
+  const ribbon = refreshRibbon(state);
+  if (ribbon.steps >= 0) callout(state, `✦ ROUTE RIBBON re-threaded — ${ribbon.steps} steps home`, '#ffd873');
 }
 
 // Press F: lay a plank bridge over flood water or a collapsed tile ahead.
@@ -283,6 +296,17 @@ function onEnterTile(state, tx, ty) {
     case 'snare': p.oil = Math.max(0, p.oil - 25); state.rootT = 1; state.stats.snares++; state.shake = 0.3; take('BRINE SNARE ⚠ — tangled! -25 oil, rooted 1s', '#ff9d5c', sfx.crumble); break;
     case 'vault': if (p.keys >= state.keysNeeded) { p.score += 600; state.stats.vaults++; take('SUN VAULT ⚿ opened +600 — every key well spent', '#ffe45e', sfx.relic); }
       else callout(state, `SUN VAULT ⚿ sealed — it wants all ${state.keysNeeded} Sun Keys first`, '#ffe45e'); break;
+    case 'decoy': state.decoy = { x: tx + 0.5, y: ty + 0.5, t: 7 }; state.stats.decoys++;
+      take('DECOY LANTERN ♨ lit — every warden hunts the false keeper!', '#ffb347', sfx.flare); break;
+    case 'chart': state.chartT = 18; state.stats.charts++; revealAround(state, 6);
+      take('TIDE CHART ▤ — the cyan ring on your map floods next!', '#6be8ff', sfx.compass); break;
+    case 'ember': state.emberT = 10; state.stats.embers++;
+      take('EMBER CHARM ✺ — thorn and pool cannot slow you for 10s', '#ff7a1a', sfx.flare); break;
+    case 'echobell': state.echoSlowT = 10; state.stats.echoBells++;
+      take('ECHO BELL ♫ — your echo crawls at half pace for 10s!', '#a8f0ff', sfx.bell); break;
+    case 'rope': p.ropes++; take(`KEEPER'S ROPE § in hand (${p.ropes}) — it auto-bridges flood`, '#d9a05b', sfx.coin); break;
+    case 'northstar': state.northStar = true; state.compassT = 9999;
+      take('NORTH STAR ✧ — the way out always bears, steps home lit', '#ffffff', sfx.relic); break;
     case 'exit': if (p.keys >= state.keysNeeded) finishRun(state, true); break;
   }
 }
@@ -315,6 +339,10 @@ export function checkGoals(state, escaped) {
   if (state.stats.gales >= 1) done.add('gale');
   if (state.stats.stills >= 1) done.add('still');
   if (state.stats.vaults >= 1) done.add('vault');
+  if (escaped && state.stats.ribbonFollowed >= 12 && state.stats.ribbonFollowed >= state.stats.ribbonStrayed * 2) done.add('ribbon');
+  if (state.stats.decoyFools >= 1) done.add('decoy');
+  if (state.stats.gambitWon) done.add('gambit');
+  if (escaped && state.stats.snifferHunted) done.add('sniffer');
   return done;
 }
 
@@ -327,8 +355,11 @@ export function finishRun(state, escaped, reason = '') {
     if (state.echo && !state.echo.finished) bonus += 500; // you outran your echo
     p.score += bonus;
   }
+  const gambit = settleGambit(state, escaped);
+  if (gambit.delta) p.score = Math.max(0, p.score + gambit.delta);
+  if (gambit.won) state.stats.gambitWon = true;
   state.goalsDone = checkGoals(state, escaped);
-  state.finished = { escaped, reason, bonus, stars: escaped ? 1 + (state.time <= state.par ? 1 : 0) + (p.relics >= state.relicsTotal ? 1 : 0) : 0 };
+  state.finished = { escaped, reason, bonus, gambitLabel: gambit.label, stars: escaped ? 1 + (state.time <= state.par ? 1 : 0) + (p.relics >= state.relicsTotal ? 1 : 0) : 0 };
   state.screen = escaped ? 'win' : 'lose';
   if (escaped) sfx.win(); else sfx.lose();
 }
@@ -341,7 +372,14 @@ export function updateRun(state, input, dt) {
   else state.tideLeft -= dt;
   state.galeT = Math.max(0, state.galeT - dt);
   state.rootT = Math.max(0, state.rootT - dt);
-  updateEcho(state, dt);
+  state.chartT = Math.max(0, state.chartT - dt);
+  state.emberT = Math.max(0, state.emberT - dt);
+  state.echoSlowT = Math.max(0, state.echoSlowT - dt);
+  if (state.decoy) { state.decoy.t -= dt; if (state.decoy.t <= 0) state.decoy = null; }
+  // Scent trail: where the keeper stood, for the Sniffer to read.
+  state.trail.push({ x: p.x, y: p.y, t: state.time });
+  while (state.trail.length && state.trail[0].t < state.time - 6) state.trail.shift();
+  updateEcho(state, state.echoSlowT > 0 ? dt * 0.5 : dt);
   if (state.echo?.finished && !state.echo.announced) {
     state.echo.announced = true;
     callout(state, 'YOUR ECHO REACHED THE GATE ◉ — beat its time next run!', '#6be8ff');
@@ -418,7 +456,7 @@ export function updateRun(state, input, dt) {
   if (state.galeT > 0) speed = 8.2; // Gale Sail tailwind
   if (state.rootT > 0) speed = 0;   // Brine Snare has you tangled
   if (input.sprint && p.oil > 0 && state.rootT <= 0) { speed = Math.max(speed, 6.4); p.oil = Math.max(0, p.oil - dt * 6); }
-  if (!p.boots && here && (here.type === 'thorn' || here.type === 'pool')) speed *= 0.45;
+  if (!p.boots && state.emberT <= 0 && here && (here.type === 'thorn' || here.type === 'pool')) speed *= 0.45;
   if (!p.boots && isFlooded(state, tileX, tileY) && !state.bridged.has(key2(tileX, tileY))) speed *= 0.62;
   p.moving = !!(vx || vy);
   if (p.moving) {
@@ -436,7 +474,13 @@ export function updateRun(state, input, dt) {
       state.pendingCollapse = null;
     }
     state.lastTile = nk;
+    // A rope in hand bridges the first flood tile you step onto.
+    if (p.ropes > 0 && isFlooded(state, ntx, nty) && !state.bridged.has(nk)) {
+      p.ropes--; state.stats.ropesUsed++; state.bridged.add(nk); state.stats.bridges++;
+      callout(state, `KEEPER'S ROPE § thrown — flood bridged (${p.ropes} ropes left)`, '#d9a05b'); sfx.crack();
+    }
     onEnterTile(state, ntx, nty);
+    refreshRibbon(state);
   }
   revealAround(state, state.flareT > 0 ? 6.5 : 3.4 + (p.oil > 50 ? 0.5 : 0));
 
@@ -446,8 +490,10 @@ export function updateRun(state, input, dt) {
     const d = Math.hypot(w.x - p.x, w.y - p.y);
     // Three hunts: Hunter charges from afar, Ambusher cuts ahead of your
     // run, Patroller only charges when you cross its beat.
-    const huntRange = w.kind === 'patroller' ? 3 : 5.5;
-    w.state = d < huntRange ? 'hunt' : 'prowl';
+    const huntRange = w.kind === 'patroller' ? 3 : w.kind === 'sniffer' ? 8 : 5.5;
+    w.state = state.decoy || d < huntRange ? 'hunt' : 'prowl';
+    if (w.kind === 'sniffer' && w.state === 'hunt' && !state.decoy) state.stats.snifferHunted = true;
+    if (state.decoy && Math.hypot(w.x - state.decoy.x, w.y - state.decoy.y) < 1.6 && d > 4) state.stats.decoyFools = Math.max(state.stats.decoyFools, 1);
     if (w.state === 'hunt') {
       state.stats.chased = true;
       if (d < 3.2 && Math.random() < dt * 0.7) { callout(state, 'WARDEN CLOSE ☠ — RUN!', '#ff5e5e'); sfx.wardenNear(); }
@@ -456,7 +502,13 @@ export function updateRun(state, input, dt) {
     if (w.repath <= 0) {
       w.repath = 0.45;
       let target = null;
-      if (w.state === 'hunt' && w.kind === 'ambusher') {
+      if (state.decoy) target = [Math.floor(state.decoy.x), Math.floor(state.decoy.y)];
+      else if (w.state === 'hunt' && w.kind === 'sniffer') {
+        // The Sniffer reads your scent: it hunts where you stood 4s ago.
+        const scent = state.trail.find((s2) => s2.t >= state.time - 4) || state.trail[0];
+        target = scent ? [Math.floor(scent.x), Math.floor(scent.y)] : [Math.floor(p.x), Math.floor(p.y)];
+      }
+      else if (w.state === 'hunt' && w.kind === 'ambusher') {
         // Aim where the keeper is heading, not where they stand.
         const ax = Math.floor(p.x + Math.cos(p.angle) * 4), ay = Math.floor(p.y + Math.sin(p.angle) * 4);
         target = isFloor(state.maze, ax, ay) ? [ax, ay] : [Math.floor(p.x), Math.floor(p.y)];

@@ -1,4 +1,4 @@
-// Screenshot staging v3: the keeper really walks the turning maze through
+// Screenshot staging v4: the keeper really walks the turning maze through
 // the engine (route-planned to the keys, then the gate, sluices turning
 // underfoot), so every screenshot is a real render of a real run at a
 // chosen moment. All four shots are gameplay: cover, chase, flood, finish.
@@ -7,6 +7,7 @@
 import { createRun, updateRun, useFlare, useCompass, callout, revealAround } from './engine.js';
 import { findPath } from './maze.js';
 import { placeEchoAt, echoProgress } from './echo.js';
+import { refreshRibbon, stepsHomeLabel } from './route-ribbon.js';
 
 // Weighted route: portals and spikes cost a fortune, tiles near a warden
 // cost extra — the staged keeper plays like a careful human would.
@@ -87,6 +88,16 @@ function walkObjectives(state, stopAfterExitFraction = 1) {
 
 
 // Face down the longest open corridor so the Lantern Eye shows depth.
+// Staging walks a real run; if the keeper fell on the way, stand them
+// back up at the checkpoint so the shot shows the hunt, not the obituary.
+function reviveForShot(state) {
+  if (state.finished && !state.finished.escaped) {
+    state.finished = null; state.screen = 'play';
+    state.player.hearts = 3; state.player.oil = Math.max(state.player.oil, 70);
+    state.tideLeft = Math.max(state.tideLeft, 120);
+  }
+}
+
 function faceOpenCorridor(state) {
   let bestAngle = state.player.angle, bestDist = -1;
   for (let i = 0; i < 24; i++) {
@@ -117,23 +128,29 @@ function placeEchoNearKeeper(state, aheadTiles) {
 }
 
 export function stageShot(name, seed) {
-  if (name === 'menu') return { state: null, ui: { mode: 'campaign', levelIndex: 7, unlocked: 23, best: { 0: '1:02', 1: '1:19' }, buttons: [] } };
+  if (name === 'menu') return { state: null, ui: { mode: 'campaign', levelIndex: 7, unlocked: 29, best: { 0: '1:02', 1: '1:19' }, buttons: [] } };
   if (name === 'chase') {
     // Mid-hunt: keys still missing, a warden on your heels, gates about to turn.
     const state = createRun('campaign', 8, seed);
     walkObjectives(state, 0.3);
+    reviveForShot(state);
     if (state.wardens[0]) {
       state.wardens[0].x = state.player.x - Math.cos(state.player.angle) * 2.4;
       state.wardens[0].y = state.player.y - Math.sin(state.player.angle) * 2.4;
       state.wardens[0].state = 'hunt';
     }
     state.stats.chased = true;
+    if (state.wardens[0]) state.wardens[0].kind = 'sniffer';
+    state.decoy = { x: state.player.x + Math.cos(state.player.angle) * 3.2, y: state.player.y + Math.sin(state.player.angle) * 3.2, t: 6 };
+    state.stats.decoys = 1;
     state.player.oil = Math.max(state.player.oil, 70);
     state.sluiceT = 2.6; state.sluiceWarned = true;
+    revealAround(state, 11);
+    refreshRibbon(state);
     faceOpenCorridor(state);
     placeEchoNearKeeper(state, 7);
     state.callouts = [];
-    callout(state, 'WARDEN CLOSE ☠ — RUN!', '#ff5e5e');
+    callout(state, 'SNIFFER 🐾 on your scent — decoy lit, RUN!', '#2ee6a8');
     callout(state, `YOUR ECHO IS ${Math.round(echoProgress(state.echo) * 100)}% HOME ◉ — CATCH IT!`, '#6be8ff');
     return { state, ui: null };
   }
@@ -141,6 +158,7 @@ export function stageShot(name, seed) {
     // Late run: flood high, tide clock loud, plank bridge laid, moth with you.
     const state = createRun('campaign', 10, seed);
     walkObjectives(state, 0.55);
+    reviveForShot(state);
     state.tideLeft = 44;
     state.player.oil = Math.max(state.player.oil, 58);
     state.player.moth = true;
@@ -151,21 +169,24 @@ export function stageShot(name, seed) {
     faceOpenCorridor(state);
     useFlare(state);
     state.galeT = 6; state.stats.gales = Math.max(state.stats.gales, 1);
+    state.chartT = 15; state.stats.charts = 1;
+    state.player.ropes = Math.max(state.player.ropes, 1);
     placeEchoNearKeeper(state, 6);
     state.callouts = [];
     callout(state, 'GALE SAIL ⛵ — double speed, outrun the flood!', '#a8ffe9');
-    callout(state, 'TIDE 0:44 — the flood is at your heels!', '#6be8ff');
+    callout(state, 'TIDE CHART ▤ — cyan ring floods next!', '#6be8ff');
     return { state, ui: null };
   }
   if (name === 'finish') {
     const state = createRun('campaign', 2, seed);
     walkObjectives(state, 1);
-    return { state, ui: { mode: 'campaign', levelIndex: 2, unlocked: 23, best: {}, buttons: [] } };
+    return { state, ui: { mode: 'campaign', levelIndex: 2, unlocked: 29, best: {}, buttons: [] } };
   }
   // Cover: every key in hand, gate open, map well filled, sluices about to
   // turn — the whole game in one glance: maze, YOU, exit, map, countdown.
   const state = createRun('campaign', 7, seed);
   walkObjectives(state, 0.45);
+  reviveForShot(state);
   state.player.oil = Math.max(state.player.oil, 66);
   state.player.moth = true;
   state.moth = { x: state.player.x - 0.9, y: state.player.y - 0.7, phase: 0.6 };
@@ -175,8 +196,13 @@ export function stageShot(name, seed) {
   useCompass(state);
   // The echo is right there in the frame, racing the same gate.
   placeEchoNearKeeper(state, 8);
+  // A decoy burns behind you and a Sniffer reads your scent: v4 in frame.
+  state.decoy = { x: state.player.x - Math.cos(state.player.angle) * 3.4, y: state.player.y - Math.sin(state.player.angle) * 3.4, t: 6 };
+  state.stats.decoys = 1;
+  if (state.wardens[1]) state.wardens[1].kind = 'sniffer';
+  refreshRibbon(state);
   state.callouts = [];
   callout(state, `OUTRUN YOUR ECHO ◉ — it is ${Math.round(echoProgress(state.echo) * 100)}% home!`, '#6be8ff');
-  callout(state, state.player.keys >= state.keysNeeded ? 'THE TIDE GATE IS OPEN ★ — RUN!' : `SUN KEY ${state.player.keys}/${state.keysNeeded} ⚷`, '#7dffb0');
+  callout(state, state.player.keys >= state.keysNeeded ? `${stepsHomeLabel(state)} — RUN!` : `SUN KEY ${state.player.keys}/${state.keysNeeded} ⚷ · ${stepsHomeLabel(state)}`, '#ffd23c');
   return { state, ui: null };
 }

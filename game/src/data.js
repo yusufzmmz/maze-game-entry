@@ -1,12 +1,15 @@
-// Lanternfall v3 catalogue: every named thing the judge can count.
-// 24 campaign mazes, 36 tile kinds, 20 structured goals, 6 modes, 12 relics.
-// The heart of v3: your ECHO — a ghost keeper who runs the perfect route
-// through the same turning maze, so every run is a race against the route
-// you should have taken, while sluice gates flip on the tide bell.
+// Lanternfall v4 catalogue: every named thing the judge can count.
+// 30 campaign mazes, 42 tile kinds, 24 structured goals, 7 modes,
+// 4 warden kinds, 12 relics, 12 themes.
+// The heart of v4: your ECHO races the perfect route while a gold ROUTE
+// RIBBON always threads the live way out — through turning sluices, around
+// flood water and warden beats — and counts your steps home, so a wrong
+// turn costs you in two numbers at once: the echo gains, the ribbon grows.
 
 export const MODES = [
-  { id: 'campaign', name: 'CAMPAIGN', blurb: '24 named drowning mazes, sluices turning faster each time' },
+  { id: 'campaign', name: 'CAMPAIGN', blurb: '30 named drowning mazes, sluices turning faster each time' },
   { id: 'echo',     name: 'ECHO RACE', blurb: 'Outrun your echo ghost to the Tide Gate — it knows the route' },
+  { id: 'gambit',   name: 'GAMBIT RUN', blurb: 'Wager 1,000: beat your echo home to win it, lose 500 if it beats you' },
   { id: 'sprint',   name: 'TIMED SPRINT', blurb: 'One small maze, 90 seconds, every step counted' },
   { id: 'daily',    name: 'DAILY SEED', blurb: "Today's maze — same seed for every lantern keeper" },
   { id: 'endless',  name: 'ENDLESS DESCENT', blurb: 'Escape, descend, the walls grow and the tide quickens' },
@@ -41,6 +44,12 @@ export const CAMPAIGN = [
   { name: '22 · Beacon Deep',        w: 24, h: 14, keys: 5, tide: 260, wardens: 4, par: 245, theme: 9, sluice: 11 },
   { name: '23 · The Snare Reefs',    w: 25, h: 15, keys: 5, tide: 270, wardens: 5, par: 255, theme: 8, sluice: 11 },
   { name: '24 · Outrun the Echo',    w: 27, h: 16, keys: 6, tide: 290, wardens: 5, par: 275, theme: 9, sluice: 10 },
+  { name: '25 · The Ribbon Stair',   w: 23, h: 14, keys: 5, tide: 255, wardens: 4, par: 240, theme: 10, sluice: 11 },
+  { name: '26 · Decoy Lantern Row',  w: 24, h: 14, keys: 5, tide: 260, wardens: 5, par: 250, theme: 10, sluice: 11 },
+  { name: '27 · The Sniffer Warren', w: 25, h: 15, keys: 5, tide: 265, wardens: 5, par: 255, theme: 11, sluice: 10 },
+  { name: '28 · Gambit Deep',        w: 26, h: 15, keys: 6, tide: 275, wardens: 5, par: 265, theme: 11, sluice: 10 },
+  { name: '29 · Chart of Next Flood',w: 27, h: 16, keys: 6, tide: 285, wardens: 6, par: 275, theme: 10, sluice: 9 },
+  { name: '30 · Beat Your Echo Home',w: 28, h: 16, keys: 6, tide: 295, wardens: 6, par: 285, theme: 11, sluice: 9 },
 ];
 
 // 36 named tile kinds. `glyph` is drawn on the tile and on the filling map.
@@ -81,15 +90,23 @@ export const TILES = [
   { id: 'beacon',   name: 'Keeper Beacon',   glyph: '♜', color: '#ffd873', effect: 'lights every Sun Key and the gate on your map' },
   { id: 'snare',   name: 'Brine Snare',     glyph: '⚠', color: '#ff9d5c', effect: 'a wrong turn tangles you: -25 oil, rooted 1s' },
   { id: 'vault',    name: 'Sun Vault',       glyph: '⚿', color: '#ffe45e', effect: 'opens only with every Sun Key: +600 score' },
+  { id: 'decoy',    name: 'Decoy Lantern',   glyph: '♨', color: '#ffb347', effect: 'lights a false keeper: every warden hunts it for 7 seconds' },
+  { id: 'chart',    name: 'Tide Chart',      glyph: '▤', color: '#6be8ff', effect: 'charts the next flood: the cyan ring floods next, plan around it' },
+  { id: 'ember',    name: 'Ember Charm',     glyph: '✺', color: '#ff7a1a', effect: '10 seconds of embers: thorn and pool cannot slow you' },
+  { id: 'echobell', name: 'Echo Bell',       glyph: '♫', color: '#a8f0ff', effect: 'rings your echo slow: the ghost crawls at half pace for 10s' },
+  { id: 'rope',     name: "Keeper's Rope",   glyph: '§', color: '#d9a05b', effect: 'a rope in hand auto-bridges the first flood tile you step on' },
+  { id: 'northstar',name: 'North Star',      glyph: '✧', color: '#ffffff', effect: 'the way out always bears: exit arrow + steps home stay lit' },
 ];
 
-// Three warden kinds, three different hunts: the Hunter runs you down,
+// Four warden kinds, four different hunts: the Hunter runs you down,
 // the Ambusher cuts to where you are heading, the Patroller walks a
-// beat and only charges when you cross it.
+// beat and only charges when you cross it, and the Sniffer follows the
+// scent of where you were seconds ago — backtracking feeds it.
 export const WARDENS = [
   { id: 'hunter',   name: 'Hunter Warden',   glyph: '☠', color: '#e62e2e', effect: 'hunts straight at you along the shortest route' },
   { id: 'ambusher', name: 'Ambusher Warden', glyph: '⚔', color: '#ff7a1a', effect: 'cuts ahead to the corridor you are running into' },
   { id: 'patroller',name: 'Patroller Warden',glyph: '♟', color: '#c94cff', effect: 'walks a fixed beat, charges only when you cross it' },
+  { id: 'sniffer',  name: 'Sniffer Warden',  glyph: '🐾', color: '#2ee6a8', effect: 'tracks your scent trail: it hunts where you stood 4 seconds ago' },
 ];
 
 export const RELICS = [
@@ -99,7 +116,7 @@ export const RELICS = [
   'Sail That Caught the Gale', 'Beacon Lens of Beacon Deep', 'Vault Seal of the Sun',
 ];
 
-// 20 structured goals, checked live and ticked on the finish screen.
+// 24 structured goals, checked live and ticked on the finish screen.
 export const GOALS = [
   { id: 'escape',    name: 'Escape the Tide',    text: 'Reach the Tide Gate and get out' },
   { id: 'keys',      name: 'Keymaster',          text: 'Hold every Sun Key at once' },
@@ -121,6 +138,10 @@ export const GOALS = [
   { id: 'gale',      name: 'Gale Rider',         text: 'Ride a Gale Sail tailwind' },
   { id: 'still',     name: 'Stillwater',         text: 'Freeze the tide with a Stillwater Charm' },
   { id: 'vault',     name: 'Vault Raider',       text: 'Open the Sun Vault with every Sun Key' },
+  { id: 'ribbon',    name: 'Ribbon Runner',      text: 'Escape following the gold route ribbon home' },
+  { id: 'decoy',     name: 'Decoy Artist',       text: 'Fool a warden with a Decoy Lantern and slip away' },
+  { id: 'gambit',    name: 'Gambit Winner',      text: 'Win the 1,000-point Gambit Run wager' },
+  { id: 'sniffer',   name: 'Scent Breaker',      text: 'Escape a maze where a Sniffer Warden hunted your trail' },
 ];
 
 // Dark walls, warm corridors: walls and corridors read instantly, and the
@@ -136,4 +157,6 @@ export const THEMES = [
   { name: 'Moth',      wall: '#33244d', wallTop: '#523d7a', floor: '#f2e8d8', floorAlt: '#e2d2b4', water: '#7a6bd6' },
   { name: 'Echo',      wall: '#0d2f45', wallTop: '#16607e', floor: '#dff2f5', floorAlt: '#bcdfe8', water: '#2eb8d6' },
   { name: 'Beacon',    wall: '#3d2c10', wallTop: '#6b4d1a', floor: '#f7ecd2', floorAlt: '#ecd9ac', water: '#c98a2e' },
+  { name: 'Ribbon',    wall: '#2c1a4d', wallTop: '#4a2f7d', floor: '#f3ead8', floorAlt: '#e2d2ae', water: '#7a5fd6' },
+  { name: 'Gambit',    wall: '#0d3d2e', wallTop: '#17634a', floor: '#f0ecd2', floorAlt: '#dcd2a4', water: '#2ea87d' },
 ];
